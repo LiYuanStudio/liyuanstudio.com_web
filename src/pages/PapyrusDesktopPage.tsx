@@ -1,7 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { KeyboardEvent, RefObject } from 'react';
 import { IconGithub } from '@arco-design/web-react/icon';
-import { AuthNav } from '../components/AuthNav.js';
 import { MaskedHeading } from '../components/MaskedHeading.js';
 import './papyrusdesktop.css';
 import { useStaticSite } from '../site/context.js';
@@ -659,9 +658,7 @@ function PapyrusNav({
           <a href="/release/">动态</a>
           <a href="/blog/">博客</a>
         </div>
-        <div className="papyrus-nav-right">
-          <AuthNav variant="papyrus" />
-        </div>
+        <div className="papyrus-nav-right" />
       </div>
     </nav>
   );

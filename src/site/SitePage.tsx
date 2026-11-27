@@ -9,7 +9,7 @@ import { SkipLink } from '../components/SkipLink.js';
 import { UserAvatar } from '../components/UserAvatar.js';
 import { getPublicPostPath, getPublicProfilePath } from '../lib/profile-path.js';
 import { StaticSiteContext, type StaticSiteState } from './context.js';
-import type { PublicPost } from '../../server/src/lib/public-content.js';
+import type { PublicPost } from '../lib/public-content.js';
 import '../pages/profile.css';
 import './site.css';
 
@@ -23,9 +23,8 @@ function PublicPage({ content, pathname }: StaticSiteState) {
   if (pathname === '/products/') return <><SkipLink /><ProductsPage /></>;
   if (pathname === '/products/papyrusdesktop/') return <><SkipLink /><PapyrusDesktopPage /></>;
   if (pathname.startsWith('/release/')) return <><SkipLink /><ReleasePage /></>;
-  const action = <a className="hub-action-button" href="/profile/">工作台</a>;
   if (pathname === '/blog/') {
-    return <><SkipLink /><ContentHubLayout current="blog" title="博客" description="产品迭代、技术探索与创作记录。" action={action}>
+    return <><SkipLink /><ContentHubLayout current="blog" title="博客" description="产品迭代、技术探索与创作记录。">
       {content.posts.length === 0 && <p className="hub-status">暂无博客内容。</p>}
       <CollageGrid>{content.posts.map((post, index) => <CollageCard
         key={post.blogNumber}
@@ -44,7 +43,7 @@ function PublicPage({ content, pathname }: StaticSiteState) {
   const post = content.posts.find((post) => getPublicPostPath(post.authorUsername, post.blogNumber) === pathname);
   const author = content.authors.find((author) => getPublicProfilePath(author.username) === pathname);
   return <div className="profile-page ly-dot-surface">
-    <SkipLink /><ContentHubNav current="blog" action={action} />
+    <SkipLink /><ContentHubNav current="blog" />
     <main className={`profile-main${post ? ' profile-article-main' : ''}`} id="main-content" tabIndex={-1}>
       {post ? <article className="profile-article">
         <header className="profile-article-header">

@@ -3,7 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { renderToString } from 'react-dom/server';
 import { SitePage } from './SitePage.js';
 import { getSitePages } from './pages.js';
-import { parsePublicContent } from '../../server/src/lib/public-content.js';
+import { parsePublicContent } from '../lib/public-content.js';
 import { siteFixture } from '../test/site-fixture.js';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -33,7 +33,7 @@ describe('static public site', () => {
     expect(() => getSitePages({ ...siteFixture, authors: [{ ...siteFixture.authors[0], username: 'admin' }] })).toThrow('路由冲突');
   });
 
-  it('pre-renders every public page without calling an API or needing an auth provider', () => {
+  it('pre-renders every public page with zero API calls and zero account/workspace links', () => {
     const fetch = vi.fn(() => { throw new Error('API must not be called'); });
     vi.stubGlobal('fetch', fetch);
     const pages = getSitePages(siteFixture);
@@ -42,9 +42,9 @@ describe('static public site', () => {
       const html = renderToString(<SitePage state={page.state} />);
       expect(html).toContain('<h1');
       expect(html).not.toMatch(/最新动态加载中|博客内容加载中|正在获取最新测试版/);
+      expect(html).not.toMatch(/工作台|登录\s*\/\s*注册|href="\/(login|register|profile|admin)\//);
       if (page.pathname === '/demo-author/7/') expect(html).toContain('这段正文必须出现在初始 HTML 中。');
       if (page.pathname === '/release/static-preview/') expect(html).toContain('数据库离线时仍然可以阅读。');
-      if (page.pathname === '/') expect(html).toContain('工作台');
     }
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -56,7 +56,7 @@ describe('static public site', () => {
     render(<SitePage state={page.state} />);
     await waitFor(() => expect(screen.getByText('静态发布验证')).toBeInTheDocument());
     expect(screen.getByText('本地构建验证文章')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '工作台' })).toHaveAttribute('href', '/profile/');
+    expect(screen.queryByRole('link', { name: /工作台|登录|注册/ })).not.toBeInTheDocument();
     expect(fetch).not.toHaveBeenCalled();
   });
 

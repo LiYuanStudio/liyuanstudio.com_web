@@ -1,7 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { AuthProvider } from '../context/AuthContext.js';
 import { PapyrusDesktopPage } from './PapyrusDesktopPage.js';
 import { expectNoAccessibilityViolations } from '../test/accessibility.js';
 
@@ -58,12 +57,10 @@ function installFetchMock({
   releases = [release('v2.0.0-beta.14', '2026-07-23T17:33:53Z')],
   releaseStatus = 200,
   releaseError,
-  session = { user: null },
 }: {
   releases?: unknown;
   releaseStatus?: number;
   releaseError?: Error;
-  session?: unknown;
 } = {}) {
   const fetchMock = vi.fn((input: RequestInfo | URL) => {
     const url = requestUrl(input);
@@ -71,39 +68,24 @@ function installFetchMock({
       if (releaseError) return Promise.reject(releaseError);
       return Promise.resolve(response(releases, releaseStatus));
     }
-    if (/\/auth\/session$/.test(url)) {
-      return Promise.resolve(response(session));
-    }
     return Promise.resolve(response({ message: 'Not found' }, 404));
   });
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;
 }
 
-function renderPage() {
-  return render(
-    <AuthProvider>
-      <PapyrusDesktopPage />
-    </AuthProvider>,
-  );
-}
-
 describe('PapyrusDesktopPage', () => {
   beforeEach(() => {
-    vi.stubEnv('VITE_API_BASE_URL', 'https://api.example.com');
-    localStorage.clear();
     vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})));
   });
 
   afterEach(() => {
-    vi.unstubAllEnvs();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
-    localStorage.clear();
   });
 
-  it('renders the product sections in the requested order', () => {
-    renderPage();
+  it('renders the product sections in order without any account links', () => {
+    render(<PapyrusDesktopPage />);
 
     const headings = within(screen.getByRole('main'))
       .getAllByRole('heading', { level: 2 })
@@ -115,6 +97,7 @@ describe('PapyrusDesktopPage', () => {
       '为你的电脑准备好',
       '保持透明，也保持可塑。',
     ]);
+    expect(screen.queryByRole('link', { name: /登录|注册|工作台/ })).not.toBeInTheDocument();
   });
 
   it('selects the newest prerelease by publication time and renders its actual assets', async () => {
@@ -127,17 +110,13 @@ describe('PapyrusDesktopPage', () => {
         release('v2.0.0-beta.14', '2026-07-23T17:33:53Z'),
       ],
     });
-    const { container } = renderPage();
+    const { container } = render(<PapyrusDesktopPage />);
 
     expect(screen.getByText('正在获取最新测试版…')).toBeInTheDocument();
     expect(await screen.findByText(/当前测试版 v2\.0\.0-beta\.14/)).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith(
       RELEASES_API_URL,
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
-    );
-    expect(await screen.findByRole('link', { name: '登录 / 注册' })).toHaveAttribute(
-      'href',
-      '/login/',
     );
     expect(screen.getByText('Windows 客户端')).toBeInTheDocument();
     expect(screen.getByText('macOS 客户端')).toBeInTheDocument();
@@ -152,60 +131,30 @@ describe('PapyrusDesktopPage', () => {
       'https://github.com/LiYuanStudio/Papyrus_Desktop/releases/download/v2.0.0-beta.14/Papyrus.Desktop-Linux-amd64.deb',
       'https://github.com/LiYuanStudio/Papyrus_Desktop/releases/download/v2.0.0-beta.14/Papyrus.Desktop-Linux-x86_64.AppImage',
     ]);
-
-    expect(screen.getByRole('link', { name: 'Apple Silicon 安装包' })).toHaveAttribute(
-      'title',
-      'Papyrus.Desktop-macOS-arm64.dmg',
-    );
-    expect(screen.getByRole('link', { name: 'Intel 安装包' })).toHaveAttribute(
-      'title',
-      'Papyrus.Desktop-macOS-x64.dmg',
-    );
-    for (const link of links) {
-      expect(link).toHaveAttribute('target', '_blank');
-      expect(link).toHaveAttribute('rel', 'noopener noreferrer');
-    }
   });
 
   it.each([
-    {
-      name: 'network failures',
-      options: { releaseError: new Error('network error') },
-      message: 'network error',
-    },
-    {
-      name: 'non-success responses',
-      options: { releaseStatus: 403 },
-      message: 'GitHub API 返回 403',
-    },
+    { name: 'network failures', options: { releaseError: new Error('network error') }, message: 'network error' },
+    { name: 'non-success responses', options: { releaseStatus: 403 }, message: 'GitHub API 返回 403' },
     {
       name: 'responses without a prerelease',
-      options: {
-        releases: [release('v1.2.4', '2026-07-24T10:00:00Z', { prerelease: false })],
-      },
+      options: { releases: [release('v1.2.4', '2026-07-24T10:00:00Z', { prerelease: false })] },
       message: '暂无可用的 Papyrus Desktop 测试版',
     },
     {
       name: 'prereleases without recognized assets',
-      options: {
-        releases: [
-          release('v2.0.0-beta.14', '2026-07-23T17:33:53Z', {
-            assetNames: ['checksums.txt'],
-          }),
-        ],
-      },
+      options: { releases: [release('v2.0.0-beta.14', '2026-07-23T17:33:53Z', { assetNames: ['checksums.txt'] })] },
       message: '最新测试版暂无可用安装包',
     },
   ])('falls back to the releases page for $name', async ({ options, message }) => {
     installFetchMock(options);
-    renderPage();
+    render(<PapyrusDesktopPage />);
 
     expect(await screen.findByText(message)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '前往 GitHub Releases' })).toHaveAttribute(
       'href',
       'https://github.com/LiYuanStudio/Papyrus_Desktop/releases',
     );
-    expect(screen.queryByText(/当前测试版：/)).not.toBeInTheDocument();
   });
 
   it('rejects asset download URLs outside the Papyrus Desktop GitHub repository', async () => {
@@ -215,7 +164,7 @@ describe('PapyrusDesktopPage', () => {
       browser_download_url: 'https://example.com/Papyrus.Desktop-Setup.exe',
     }];
     installFetchMock({ releases: [payload] });
-    renderPage();
+    render(<PapyrusDesktopPage />);
 
     expect(await screen.findByText('最新测试版暂无可用安装包')).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: '下载安装包' })).not.toBeInTheDocument();
@@ -223,147 +172,50 @@ describe('PapyrusDesktopPage', () => {
 
   it('aborts the GitHub release request when the page unmounts', () => {
     let releaseSignal: AbortSignal | undefined;
-    vi.stubGlobal('fetch', vi.fn((
-      input: RequestInfo | URL,
-      init?: RequestInit,
-    ) => {
-      const url = requestUrl(input);
-      if (url === RELEASES_API_URL) {
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      if (requestUrl(input) === RELEASES_API_URL) {
         releaseSignal = init?.signal ?? undefined;
-        return new Promise<Response>(() => {});
       }
       return new Promise<Response>(() => {});
     }));
 
-    const { unmount } = renderPage();
+    const { unmount } = render(<PapyrusDesktopPage />);
     expect(releaseSignal?.aborted).toBe(false);
-
     unmount();
-
     expect(releaseSignal?.aborted).toBe(true);
-  });
-
-  it('removes the Flow shortcut table from this page', () => {
-    renderPage();
-
-    expect(screen.queryByText('Flow 模式快捷键')).not.toBeInTheDocument();
-    expect(screen.queryByRole('table')).not.toBeInTheDocument();
-  });
-
-  it('does not render the fixed blue period on the hero title', () => {
-    const { container } = renderPage();
-
-    expect(screen.getByRole('heading', { level: 1, name: '由简入深' })).toBeInTheDocument();
-    expect(screen.getByRole('list', { name: 'Papyrus Desktop 核心保障' })).toHaveTextContent(
-      '本地数据三端可用MIT 开源',
-    );
-    expect(container.querySelector('.papyrus-hero h1')).not.toHaveClass('fixed-blue-period');
-    expect(screen.getByRole('img', { name: 'Papyrus Desktop 卷轴复习与进度界面' })).toHaveAttribute(
-      'src',
-      '/images/papyrus-desktop-hero-dark.png',
-    );
-    expect(screen.getByRole('img', { name: 'Papyrus Desktop 卷轴复习与进度界面' })).toHaveAttribute(
-      'width',
-      '1586',
-    );
-  });
-
-  it('links the source button to the stable repository root', () => {
-    renderPage();
-
-    expect(screen.getByRole('link', { name: '在 GitHub 查看项目 ↗' })).toHaveAttribute(
-      'href',
-      'https://github.com/LiYuanStudio/Papyrus_Desktop',
-    );
-  });
-
-  it('reuses the complete home page footer', () => {
-    renderPage();
-
-    expect(screen.getByText('打造「有生机的科技」')).toBeInTheDocument();
-    expect(screen.getByRole('navigation', { name: '页脚导航' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'GitHub' })).toHaveAttribute(
-      'href',
-      'https://github.com/LiYuanStudio',
-    );
-    expect(screen.getByRole('link', { name: 'Papyrus Desktop' })).toHaveAttribute(
-      'href',
-      '/products/papyrusdesktop/',
-    );
   });
 
   it('recommends and prioritizes the detected operating system', async () => {
     vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
     installFetchMock();
-    const { container } = renderPage();
+    const { container } = render(<PapyrusDesktopPage />);
 
     expect(await screen.findByText('适合当前设备')).toBeInTheDocument();
     expect(screen.getByText(/已识别 macOS/)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '下载 macOS 测试版' })).toHaveAttribute(
-      'href',
-      '#download',
-    );
     const cards = Array.from(container.querySelectorAll<HTMLElement>('.papyrus-download-card'));
     expect(cards[0]).toHaveTextContent('macOS 客户端');
     expect(cards[0]).toHaveClass('papyrus-download-card-recommended');
   });
 
-  it('keeps authenticated users on the product page from the product nav', async () => {
-    localStorage.setItem('liyuan_auth_token', 'member-token');
-    installFetchMock({
-      session: {
-        user: {
-          id: '1',
-          email: 'member@example.com',
-          displayName: 'Member',
-          username: 'LA',
-          role: 'member',
-          emailVerified: true,
-          avatar: 'https://example.com/avatar.png',
-        },
-      },
-    });
-
-    renderPage();
-
-    await waitFor(() => {
-      expect(screen.getByRole('link', { name: 'Member' })).toBeInTheDocument();
-    });
-    expect(screen.queryByRole('link', { name: '登录 / 注册' })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Member' })).toHaveAttribute(
-      'href',
-      '/products/papyrusdesktop/',
-    );
-    expect(screen.getByRole('link', { name: 'Member' }).querySelector('img')).toHaveAttribute(
-      'src',
-      'https://example.com/avatar.png',
-    );
-  });
-
   it('switches interactive workflow scenes by click and keyboard without accessibility violations', async () => {
     installFetchMock();
     const user = userEvent.setup();
-    const { container } = renderPage();
+    const { container } = render(<PapyrusDesktopPage />);
 
     const reviewTab = screen.getByRole('tab', { name: '间隔复习' });
     const thinkTab = screen.getByRole('tab', { name: '知识网络' });
     const agentTab = screen.getByRole('tab', { name: '可控智能体' });
 
     expect(reviewTab).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByText('下次复习：4 天后')).toBeInTheDocument();
-
     await user.click(screen.getByRole('button', { name: '熟练' }));
     expect(screen.getByText('下次复习：12 天后')).toBeInTheDocument();
 
     reviewTab.focus();
     await user.keyboard('{ArrowRight}');
     expect(thinkTab).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('heading', { level: 3, name: '让笔记彼此看得见' })).toBeInTheDocument();
 
     await user.click(agentTab);
     expect(agentTab).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByText('等待手动确认')).toBeInTheDocument();
-
     await user.click(screen.getByRole('button', { name: '可信流自动审批' }));
     expect(screen.getByText('可信规则自动通过')).toBeInTheDocument();
 

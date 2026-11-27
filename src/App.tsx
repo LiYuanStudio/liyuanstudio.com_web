@@ -1,18 +1,10 @@
 import React, {
-  StrictMode,
   useEffect,
   useRef,
   useState,
 } from 'react';
 import { IconGithub } from '@arco-design/web-react/icon';
-import { getErrorMessage } from './api/errors.js';
-import {
-  applyBlogSettings,
-  DEFAULT_BLOG_SETTINGS,
-  readBlogSettings,
-} from './blog-settings.js';
 import type { BlogPost, NewsUpdate } from './types.js';
-import { AuthNav } from './components/AuthNav.js';
 import { getPublicPostPath } from './lib/profile-path.js';
 import { HeroVisual } from './components/HeroVisual.js';
 import { MaskedHeading } from './components/MaskedHeading.js';
@@ -80,83 +72,54 @@ export function Footer() {
   );
 }
 
-export const News = React.forwardRef<HTMLElement>((_, forwardedRef) => {
-  const site = useStaticSite();
-  const [items, setItems] = useState<NewsUpdate[]>(site?.content.news ?? []);
-  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>(site ? 'ready' : 'loading');
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+export const News = React.forwardRef<HTMLElement, { items?: NewsUpdate[] }>(
+  ({ items: itemsProp }, forwardedRef) => {
+    const site = useStaticSite();
+    const items = itemsProp ?? site?.content.news ?? [];
 
-  useEffect(() => {
-    if (site) return;
-    let cancelled = false;
-
-    import('./api.js').then(({ fetchNews }) => fetchNews())
-      .then((list) => {
-        if (cancelled) return;
-        setItems(list);
-        setErrorMessage(null);
-        setStatus('ready');
-      })
-      .catch((error: unknown) => {
-        if (cancelled) return;
-        setItems([]);
-        setErrorMessage(getErrorMessage(error, '最新动态暂时无法加载，请稍后刷新。'));
-        setStatus('error');
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [site]);
-
-  return (
-    <section
-      ref={forwardedRef}
-      className="news"
-      id="news"
-      aria-labelledby="news-title"
-    >
-      <MaskedHeading as="h2" id="news-title">
-        最新动态
-      </MaskedHeading>
-      <p className="news-lead">
-        产品更新、品牌动向与团队成长的一线消息。
-      </p>
-      {status === 'loading' && <p className="visually-hidden" role="status">最新动态加载中</p>}
-      {status === 'error' && (
-        <p className="news-status" role="status">
-          {errorMessage ?? '最新动态暂时无法加载，请稍后刷新。'}
+    return (
+      <section
+        ref={forwardedRef}
+        className="news"
+        id="news"
+        aria-labelledby="news-title"
+      >
+        <MaskedHeading as="h2" id="news-title">
+          最新动态
+        </MaskedHeading>
+        <p className="news-lead">
+          产品更新、品牌动向与团队成长的一线消息。
         </p>
-      )}
-      {status === 'ready' && items.length === 0 && (
-        <p className="news-status" role="status">
-          敬请期待
-        </p>
-      )}
-      <div className="news-grid" aria-busy={status === 'loading'}>
-        {items.slice(0, 3).map((item) => (
-          <article className="news-card" key={item._id || item.slug}>
-            <div className="news-card-hero" aria-hidden="true">
-              <h4>{item.tag || 'News'}</h4>
-            </div>
-            <div className="news-card-content">
-              <span className="news-tag">{item.tag}</span>
-              <h3>{item.title}</h3>
-              <p>{item.description}</p>
-              <div className="news-card-footer">
-                <span className="news-date">{item.date}</span>
-                <a className="product-card-button" href={`/release/${encodeURIComponent(item.slug)}/`}>
-                  阅读全文
-                </a>
+        {items.length === 0 && (
+          <p className="news-status" role="status">
+            敬请期待
+          </p>
+        )}
+        <div className="news-grid">
+          {items.slice(0, 3).map((item) => (
+            <article className="news-card" key={item._id || item.slug}>
+              <div className="news-card-hero" aria-hidden="true">
+                <h4>{item.tag || 'News'}</h4>
               </div>
-            </div>
-          </article>
-        ))}
-      </div>
-      <a className="section-more-link" href="/release/">查看更多 <span aria-hidden="true">›</span></a>
-    </section>
-  );
-});
+              <div className="news-card-content">
+                <span className="news-tag">{item.tag}</span>
+                <h3>{item.title}</h3>
+                <p>{item.description}</p>
+                <div className="news-card-footer">
+                  <span className="news-date">{item.date}</span>
+                  <a className="product-card-button" href={`/release/${encodeURIComponent(item.slug)}/`}>
+                    阅读全文
+                  </a>
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
+        <a className="section-more-link" href="/release/">查看更多 <span aria-hidden="true">›</span></a>
+      </section>
+    );
+  },
+);
 
 function formatPostDate(post: BlogPost): string {
   const value = post.publishedAt || post.createdAt || post.updatedAt;
@@ -164,97 +127,54 @@ function formatPostDate(post: BlogPost): string {
   return new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeZone: 'Asia/Shanghai' }).format(new Date(value));
 }
 
-export const Blog = React.forwardRef<HTMLElement>((_, forwardedRef) => {
-  const site = useStaticSite();
-  const [posts, setPosts] = useState<BlogPost[]>(site?.content.posts ?? []);
-  const [settings, setSettings] = useState(() => site ? DEFAULT_BLOG_SETTINGS : readBlogSettings());
-  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>(site ? 'ready' : 'loading');
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+export const Blog = React.forwardRef<HTMLElement, { posts?: BlogPost[] }>(
+  ({ posts: postsProp }, forwardedRef) => {
+    const site = useStaticSite();
+    const posts = postsProp ?? site?.content.posts ?? [];
 
-  useEffect(() => {
-    if (site) return;
-    let cancelled = false;
-
-    import('./api.js').then(({ fetchBlogPosts }) => fetchBlogPosts())
-      .then((list) => {
-        if (cancelled) return;
-        setPosts(list);
-        setErrorMessage(null);
-        setStatus('ready');
-      })
-      .catch((error: unknown) => {
-        if (cancelled) return;
-        setPosts([]);
-        setErrorMessage(getErrorMessage(error, '博客内容暂时无法加载，请稍后刷新。'));
-        setStatus('error');
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [site]);
-
-  useEffect(() => {
-    const handleSettingsChange = () => setSettings(readBlogSettings());
-    if (site) handleSettingsChange();
-    window.addEventListener('storage', handleSettingsChange);
-    window.addEventListener('liyuan-blog-settings-change', handleSettingsChange);
-    return () => {
-      window.removeEventListener('storage', handleSettingsChange);
-      window.removeEventListener('liyuan-blog-settings-change', handleSettingsChange);
-    };
-  }, []);
-
-  const visiblePosts = applyBlogSettings(posts, settings);
-
-  return (
-    <section
-      ref={forwardedRef}
-      className="blog"
-      id="blog"
-      aria-labelledby="blog-title"
-    >
-      <MaskedHeading as="h2" id="blog-title">
-        博客
-      </MaskedHeading>
-      <p className="blog-lead">
-        记录产品迭代、技术探索与我们对数字体验的思考。
-      </p>
-      {status === 'loading' && <p className="visually-hidden" role="status">博客内容加载中</p>}
-      {status === 'error' && (
-        <p className="blog-status" role="status">
-          {errorMessage ?? '博客内容暂时无法加载，请稍后刷新。'}
+    return (
+      <section
+        ref={forwardedRef}
+        className="blog"
+        id="blog"
+        aria-labelledby="blog-title"
+      >
+        <MaskedHeading as="h2" id="blog-title">
+          博客
+        </MaskedHeading>
+        <p className="blog-lead">
+          记录产品迭代、技术探索与我们对数字体验的思考。
         </p>
-      )}
-      {status === 'ready' && visiblePosts.length === 0 && (
-        <p className="blog-status" role="status">
-          暂无博客内容。
-        </p>
-      )}
-      <div className="blog-grid" aria-busy={status === 'loading'}>
-        {visiblePosts.slice(0, 3).map((post) => (
-          <article className="blog-card" key={`${post.authorUsername}/${post.blogNumber}`}>
-            <div className="blog-card-hero" aria-hidden="true">
-              <h4>{post.category || 'Blog'}</h4>
-            </div>
-            <div className="blog-card-content">
-              <span className="blog-tag">{post.category || post.authorDisplayName}</span>
-              <h3>{post.title}</h3>
-              {settings.showExcerpt && <p>{post.excerpt || '暂无摘要。'}</p>}
-              <div className="blog-card-footer">
-                <span className="blog-date">{formatPostDate(post)} · {post.readTime || '1 分钟阅读'}</span>
-                <a className="product-card-button" href={getPublicPostPath(post.authorUsername, post.blogNumber)}>
-                  阅读
-                </a>
+        {posts.length === 0 && (
+          <p className="blog-status" role="status">
+            暂无博客内容。
+          </p>
+        )}
+        <div className="blog-grid">
+          {posts.slice(0, 3).map((post) => (
+            <article className="blog-card" key={`${post.authorUsername}/${post.blogNumber}`}>
+              <div className="blog-card-hero" aria-hidden="true">
+                <h4>{post.category || 'Blog'}</h4>
               </div>
-            </div>
-          </article>
-        ))}
-      </div>
-      <a className="section-more-link" href="/blog/">查看更多 <span aria-hidden="true">›</span></a>
-    </section>
-  );
-});
+              <div className="blog-card-content">
+                <span className="blog-tag">{post.category || post.authorDisplayName}</span>
+                <h3>{post.title}</h3>
+                <p>{post.excerpt || '暂无摘要。'}</p>
+                <div className="blog-card-footer">
+                  <span className="blog-date">{formatPostDate(post)} · {post.readTime || '1 分钟阅读'}</span>
+                  <a className="product-card-button" href={getPublicPostPath(post.authorUsername, post.blogNumber)}>
+                    阅读
+                  </a>
+                </div>
+              </div>
+            </article>
+          ))}
+        </div>
+        <a className="section-more-link" href="/blog/">查看更多 <span aria-hidden="true">›</span></a>
+      </section>
+    );
+  },
+);
 
 export function App() {
   const navRef = useRef<HTMLElement>(null);
@@ -356,14 +276,12 @@ export function App() {
               <a className="nav-item" href="/blog/">
                 博客
               </a>
-              <AuthNav />
             </div>
           </div>
         </div>
       </nav>
 
       <main className="page-shell" id="main-content" tabIndex={-1}>
-
         <section
           ref={heroRef}
           className="hero"
@@ -411,4 +329,3 @@ export function App() {
     </>
   );
 }
-

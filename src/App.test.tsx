@@ -1,44 +1,37 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { describe, it, expect, vi } from 'vitest';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App, Footer, News, Blog, MaskedHeading, clamp, lerp, easeInOutCubic } from './App.js';
-import { fetchNews, fetchBlogPosts } from './api.js';
-import type { BlogPost } from './types.js';
-import { AuthProvider } from './context/AuthContext.js';
+import type { BlogPost, NewsUpdate } from './types.js';
+import { StaticSiteContext } from './site/context.js';
 import { expectNoAccessibilityViolations } from './test/accessibility.js';
 
-vi.mock('./api.js');
-
-const mockFetchNews = vi.mocked(fetchNews);
-const mockFetchBlogPosts = vi.mocked(fetchBlogPosts);
-
-function renderApp() {
+function renderApp(news: NewsUpdate[] = [], posts: BlogPost[] = []) {
   return render(
-    <AuthProvider>
+    <StaticSiteContext.Provider
+      value={{
+        pathname: '/',
+        content: {
+          version: 1,
+          news: news.map((n) => ({ ...n, content: n.content ?? '' })),
+          posts: posts.map((p) => ({
+            ...p,
+            excerpt: p.excerpt ?? '',
+            category: p.category ?? '',
+            status: 'published',
+            visibility: 'public',
+          })),
+          authors: [],
+        },
+      }}
+    >
       <App />
-    </AuthProvider>,
+    </StaticSiteContext.Provider>,
   );
 }
 
-describe('App', () => {
-  beforeEach(() => {
-    vi.resetModules();
-    vi.stubEnv('VITE_API_BASE_URL', 'https://api.example.com');
-    mockFetchNews.mockReset().mockResolvedValue([]);
-    mockFetchBlogPosts.mockReset().mockResolvedValue([]);
-    localStorage.clear();
-  });
-
-  afterEach(() => {
-    vi.unstubAllEnvs();
-    vi.restoreAllMocks();
-    localStorage.clear();
-  });
-
-  it('renders the hero, products, news and blog sections', async () => {
-    mockFetchNews.mockResolvedValue([]);
-    mockFetchBlogPosts.mockReturnValue(new Promise(() => {}));
-
+describe('App (static public homepage)', () => {
+  it('renders the hero, products, news and blog sections without account UI', () => {
     const { container } = renderApp();
 
     expect(container.querySelector('#hero-title')).toBeInTheDocument();
@@ -49,45 +42,22 @@ describe('App', () => {
     expect(within(products).getByRole('link', { name: '查看详情 →' })).toHaveAttribute('href', '/products/papyrusdesktop/');
     expect(container.querySelector('#news-title')).toBeInTheDocument();
     expect(container.querySelector('#blog-title')).toBeInTheDocument();
-    expect(await screen.findAllByText('敬请期待')).toHaveLength(1);
-    expect(container.querySelector('.blog-card')).not.toBeInTheDocument();
+    expect(screen.getByText('敬请期待')).toBeInTheDocument();
+    expect(screen.getByText('暂无博客内容。')).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /登录|注册|工作台/ })).not.toBeInTheDocument();
   });
 
-  it('links the primary navigation and section CTAs to the content hubs', () => {
-    mockFetchNews.mockResolvedValue([]);
-    mockFetchBlogPosts.mockResolvedValue([]);
-
+  it('links the primary navigation and section CTAs strictly to public hubs', () => {
     renderApp();
     const navigation = within(screen.getByRole('navigation', { name: '主导航' }));
 
     expect(navigation.getByRole('link', { name: '产品' })).toHaveAttribute('href', '/products/');
     expect(navigation.getByRole('link', { name: '动态' })).toHaveAttribute('href', '/release/');
-    const blogLink = navigation.getByRole('link', { name: '博客' });
-    const accountLink = navigation.getByRole('link', { name: '登录或注册' });
-    expect(blogLink).toHaveAttribute('href', '/blog/');
-    expect(accountLink).toHaveAttribute('href', '/login/');
-    expect(blogLink.nextElementSibling).toBe(accountLink);
+    expect(navigation.getByRole('link', { name: '博客' })).toHaveAttribute('href', '/blog/');
+    expect(navigation.getAllByRole('link')).toHaveLength(4); // brand + 3 hubs
+
     const sectionLinks = screen.getAllByRole('link', { name: /查看更多/ });
-    expect(sectionLinks.map((link) => link.getAttribute('href')))
-      .toEqual(['/release/', '/blog/']);
-
-    const sections = [
-      { selector: '#news', gridSelector: '.news-grid', href: '/release/' },
-      { selector: '#blog', gridSelector: '.blog-grid', href: '/blog/' },
-    ];
-
-    sections.forEach(({ selector, gridSelector, href }) => {
-      const section = document.querySelector(selector);
-      const grid = section?.querySelector(gridSelector);
-
-      expect(section).toBeInTheDocument();
-      expect(grid).toBeInTheDocument();
-      if (!section || !grid) throw new Error(`Missing homepage section structure for ${selector}`);
-
-      const link = within(section as HTMLElement).getByRole('link', { name: /查看更多/ });
-      expect(link).toHaveAttribute('href', href);
-      expect(grid.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    });
+    expect(sectionLinks.map((link) => link.getAttribute('href'))).toEqual(['/release/', '/blog/']);
   });
 
   it('opens and closes the mobile navigation accessibly', async () => {
@@ -102,20 +72,14 @@ describe('App', () => {
 
     await user.click(menuButton);
 
-    expect(screen.getByRole('button', { name: '关闭主菜单' }))
-      .toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByRole('button', { name: '关闭主菜单' })).toHaveAttribute('aria-expanded', 'true');
     expect(menu).toHaveClass('nav-menu-open');
-    expect(within(menu as HTMLElement).getByRole('link', { name: '产品' }))
-      .toHaveAttribute('href', '/products/');
-    expect(within(menu as HTMLElement).getByRole('link', { name: '博客' }))
-      .toHaveAttribute('href', '/blog/');
-    expect(within(menu as HTMLElement).getByRole('link', { name: '登录或注册' }))
-      .toHaveAttribute('href', '/login/');
+    expect(within(menu as HTMLElement).getByRole('link', { name: '产品' })).toHaveAttribute('href', '/products/');
+    expect(within(menu as HTMLElement).getByRole('link', { name: '博客' })).toHaveAttribute('href', '/blog/');
 
     await user.keyboard('{Escape}');
 
-    expect(screen.getByRole('button', { name: '打开主菜单' }))
-      .toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('button', { name: '打开主菜单' })).toHaveAttribute('aria-expanded', 'false');
     expect(menu).not.toHaveClass('nav-menu-open');
     expect(menuButton).toHaveFocus();
   });
@@ -150,12 +114,8 @@ describe('App', () => {
 
   it('has no automated accessibility violations in the loaded empty state', async () => {
     const { container } = renderApp();
-
-    await screen.findByText('敬请期待');
-    await screen.findByText('暂无博客内容。');
     await expectNoAccessibilityViolations(container);
   });
-
 });
 
 describe('utilities', () => {
@@ -183,8 +143,7 @@ describe('utilities', () => {
 describe('Footer', () => {
   it('renders brand, links and copyright', () => {
     render(<Footer />);
-    expect(screen.getByRole('link', { name: 'LiYuan Studio 首页' }))
-      .toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: 'LiYuan Studio 首页' })).toHaveAttribute('href', '/');
     expect(screen.getByText('打造「有生机的科技」')).toBeInTheDocument();
     expect(screen.getByLabelText('GitHub')).toBeInTheDocument();
     expect(screen.getByText(/© \d{4} LiYuan Studio/)).toBeInTheDocument();
@@ -192,165 +151,64 @@ describe('Footer', () => {
 });
 
 describe('News component', () => {
-  it('renders heading and empty placeholder', async () => {
-    mockFetchNews.mockResolvedValue([]);
-    render(<News />);
+  it('renders heading and empty placeholder', () => {
+    render(<News items={[]} />);
     expect(screen.getByRole('heading', { name: '最新动态' })).toBeInTheDocument();
-    expect(await screen.findByText('敬请期待')).toBeInTheDocument();
+    expect(screen.getByText('敬请期待')).toBeInTheDocument();
   });
 
-  it('renders news cards from the API', async () => {
-    mockFetchNews.mockResolvedValue([
-      {
-        _id: '1',
-        slug: 'site-refresh',
-        title: '官网视觉全新升级',
-        description: '更轻盈的界面',
-        tag: '品牌',
-        date: '2026-06-10',
-      },
-    ]);
+  it('renders news cards and limits preview to 3 items', () => {
+    const items = Array.from({ length: 4 }, (_, index) => ({
+      slug: `news-${index + 1}`,
+      title: `News ${index + 1}`,
+      description: `Summary ${index + 1}`,
+      tag: '产品',
+      date: `2026-06-0${index + 1}`,
+    }));
+    render(<News items={items} />);
 
-    render(<News />);
-
-    expect(await screen.findByText('官网视觉全新升级')).toBeInTheDocument();
-    expect(screen.getByText('更轻盈的界面')).toBeInTheDocument();
-    expect(screen.getByText('2026-06-10')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '阅读全文' })).toHaveAttribute(
-      'href',
-      '/release/site-refresh/',
-    );
-  });
-
-  it('limits the homepage news preview to the latest three items', async () => {
-    mockFetchNews.mockResolvedValue(
-      Array.from({ length: 4 }, (_, index) => ({
-        slug: `news-${index + 1}`,
-        title: `News ${index + 1}`,
-        description: `Summary ${index + 1}`,
-        tag: '产品',
-        date: `2026-06-0${index + 1}`,
-      })),
-    );
-
-    render(<News />);
-
-    expect(await screen.findByText('News 1')).toBeInTheDocument();
+    expect(screen.getByText('News 1')).toBeInTheDocument();
     expect(screen.getByText('News 3')).toBeInTheDocument();
     expect(screen.queryByText('News 4')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: '阅读全文' })[0]).toHaveAttribute('href', '/release/news-1/');
   });
 });
 
 describe('Blog component', () => {
-  const API_POSTS: BlogPost[] = [
-    {
-      title: 'API blog one',
-      excerpt: 'API summary one',
-      category: 'Tech',
-      readTime: '4 min',
-      blogNumber: 50,
-      slug: 'api-blog-one',
-      content: 'Body one',
-      tags: [],
-      authorUsername: 'LA',
-      authorDisplayName: 'LA',
-      status: 'published',
-      visibility: 'public',
-      publishedAt: '2026-06-21T00:00:00.000Z',
-    },
-    {
-      title: 'API blog two',
-      excerpt: 'API summary two',
-      category: 'Product',
-      readTime: '3 min',
-      blogNumber: 51,
-      slug: 'api-blog-two',
-      content: 'Body two',
-      tags: [],
-      authorUsername: 'LA',
-      authorDisplayName: 'LA',
-      status: 'published',
-      visibility: 'public',
-      publishedAt: '2026-06-20T00:00:00.000Z',
-    },
-  ];
+  const SAMPLE_POSTS: BlogPost[] = Array.from({ length: 4 }, (_, index) => ({
+    title: `Blog ${index + 1}`,
+    excerpt: `Summary ${index + 1}`,
+    category: 'Tech',
+    readTime: '4 min',
+    blogNumber: 50 + index,
+    slug: `blog-${index + 1}`,
+    content: `Body ${index + 1}`,
+    tags: [],
+    authorUsername: 'LA',
+    authorDisplayName: 'LA',
+    status: 'published',
+    visibility: 'public',
+    publishedAt: '2026-06-21T00:00:00.000Z',
+  }));
 
-  it('renders blog posts from the blog API', async () => {
-    mockFetchBlogPosts.mockResolvedValue(API_POSTS);
-
-    render(<Blog />);
-
+  it('renders static blog cards and limits homepage preview to 3 posts', () => {
+    render(<Blog posts={SAMPLE_POSTS} />);
     expect(screen.getByRole('heading', { name: '博客' })).toBeInTheDocument();
-    await waitFor(() => {
-      expect(screen.getByText('API blog one')).toBeInTheDocument();
-    });
-    expect(screen.getByText('API summary one')).toBeInTheDocument();
+    expect(screen.getByText('Blog 1')).toBeInTheDocument();
+    expect(screen.getByText('Blog 3')).toBeInTheDocument();
+    expect(screen.queryByText('Blog 4')).not.toBeInTheDocument();
     expect(screen.getAllByRole('link', { name: '阅读' })[0]).toHaveAttribute('href', '/LA/50/');
   });
 
-  it('limits the homepage blog preview to the latest three posts', async () => {
-    const posts = Array.from({ length: 4 }, (_, index): BlogPost => ({
-      ...API_POSTS[0],
-      title: `Blog ${index + 1}`,
-      blogNumber: 60 + index,
-      slug: `blog-${index + 1}`,
-    }));
-    mockFetchBlogPosts.mockResolvedValue(posts);
-
-    render(<Blog />);
-
-    expect(await screen.findByText('Blog 1')).toBeInTheDocument();
-    expect(screen.getByText('Blog 3')).toBeInTheDocument();
-    expect(screen.queryByText('Blog 4')).not.toBeInTheDocument();
-  });
-
-  it('shows an error status without demo posts when the API fails', async () => {
-    mockFetchBlogPosts.mockRejectedValue(new Error('offline'));
-
-    render(<Blog />);
-
-    await waitFor(() => {
-      expect(screen.getByRole('status')).toHaveTextContent('offline');
-    });
-    expect(screen.queryByRole('article')).not.toBeInTheDocument();
-  });
-
-  it('shows an empty status when the blog API returns no posts', async () => {
-    mockFetchBlogPosts.mockResolvedValue([]);
-
-    render(<Blog />);
-
-    await waitFor(() => {
-      expect(screen.getByRole('status')).toHaveTextContent('暂无博客内容。');
-    });
-    expect(screen.queryByRole('article')).not.toBeInTheDocument();
-  });
-
-  it('applies blog display settings from local storage', async () => {
-    localStorage.setItem('liyuan_blog_settings', JSON.stringify({
-      visibleCount: 1,
-      featuredSlug: 'api-blog-two',
-      showExcerpt: false,
-    }));
-    mockFetchBlogPosts.mockResolvedValue(API_POSTS);
-
-    render(<Blog />);
-
-    await waitFor(() => {
-      expect(screen.getByText('API blog two')).toBeInTheDocument();
-    });
-    expect(screen.queryByText('API blog one')).not.toBeInTheDocument();
-    expect(screen.queryByText('API summary two')).not.toBeInTheDocument();
+  it('shows empty status when no posts exist', () => {
+    render(<Blog posts={[]} />);
+    expect(screen.getByRole('status')).toHaveTextContent('暂无博客内容。');
   });
 });
 
 describe('MaskedHeading', () => {
   it('renders the heading text once', () => {
-    render(
-      <MaskedHeading as="h2">
-        Heading
-      </MaskedHeading>,
-    );
+    render(<MaskedHeading as="h2">Heading</MaskedHeading>);
     expect(screen.getAllByText('Heading')).toHaveLength(1);
   });
 
@@ -373,5 +231,3 @@ describe('MaskedHeading', () => {
     expect(fnRef).toHaveBeenCalled();
   });
 });
-
-

@@ -1,4 +1,4 @@
-import type { PublicContent, PublicPost } from '../../server/src/lib/public-content.js';
+import type { PublicContent, PublicPost } from '../lib/public-content.js';
 import { getPublicPostPath, getPublicProfilePath, matchProfileContentPath } from '../lib/profile-path.js';
 import type { StaticSiteState } from './context.js';
 

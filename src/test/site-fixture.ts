@@ -1,4 +1,4 @@
-import type { PublicContent } from '../../server/src/lib/public-content.js';
+import type { PublicContent } from '../lib/public-content.js';
 
 export const siteFixture: PublicContent = {
   version: 1,
