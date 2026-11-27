@@ -1,0 +1,9 @@
+# Local Cloudflare Worker secrets for `npm run dev --workspace=cf-api`.
+# Copy to `cf-api/.dev.vars` (gitignored) and replace with local-only values.
+# Production values MUST be set via `npx wrangler secret put <NAME> --config cf-api/wrangler.jsonc`.
+
+SESSION_SECRET=replace-with-at-least-32-random-characters-for-local-dev
+API_KEY=replace-with-at-least-32-random-characters-for-api-key
+# Optional: Cloudflare Pages Deploy Hook URL or GitHub fine-grained token to trigger static rebuilds
+CF_DEPLOY_HOOK_URL=
+GITHUB_TOKEN=

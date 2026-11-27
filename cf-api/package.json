@@ -1,0 +1,21 @@
+{
+  "name": "liyuanstudio-cf-api",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --config wrangler.jsonc",
+    "deploy": "wrangler deploy --config wrangler.jsonc",
+    "deploy:dry-run": "wrangler deploy --dry-run --config wrangler.jsonc",
+    "types": "wrangler types --config wrangler.jsonc worker-configuration.d.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run --config vitest.config.ts",
+    "db:migrate:local": "wrangler d1 migrations apply liyuanstudio-db --local --config wrangler.jsonc",
+    "db:migrate:remote": "wrangler d1 migrations apply liyuanstudio-db --remote --config wrangler.jsonc",
+    "create-admin": "tsx scripts/create-admin.ts",
+    "import-snapshot": "tsx scripts/snapshot-to-sql.ts"
+  },
+  "dependencies": {
+    "hono": "^4.13.0"
+  }
+}

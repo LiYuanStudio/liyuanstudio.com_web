@@ -1,0 +1,34 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "liyuanstudio-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-27",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.1
+    }
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "liyuanstudio-db",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    "CONSOLE_ORIGIN": "https://api.liyuanstudio.com",
+    "SITE_ORIGIN": "https://www.liyuanstudio.com",
+    "CORS_ORIGIN": "https://www.liyuanstudio.com,https://liyuanstudio.com,https://api.liyuanstudio.com",
+    "GITHUB_OWNER": "LiYuanStudio",
+    "GITHUB_REPO": "liyuanstudio.com_web",
+    "PUBLISH_WORKFLOW": "publish-content.yml"
+  }
+}
