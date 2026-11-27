@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react';
 import './HeroVisual.css';
 
-type Pattern = 'planet' | 'neural' | 'collision' | 'bloom' | 'fireflies' | 'gravity';
-const PATTERNS: Pattern[] = ['planet', 'bloom', 'neural', 'fireflies', 'collision', 'gravity'];
+export type Pattern = 'planet' | 'neural' | 'collision' | 'bloom' | 'fireflies' | 'gravity';
+export const PATTERNS: Pattern[] = ['planet', 'bloom', 'neural', 'fireflies', 'collision', 'gravity'];
 const TRANSITION_SECONDS = 2.4;
 const TEAL = '#14b8a6';
 const CYCLE_SECONDS = 8;
@@ -25,7 +25,7 @@ const DOTS = Array.from({ length: 67 * 67 }, (_, index) => {
 }).filter((dot) => dot.radius <= 1);
 
 // Natural and scientific visual studies, not simulations. Dots stay on their grid.
-function illumination(pattern: Pattern, radius: number, _angle: number, time: number, x: number, y: number) {
+export function illumination(pattern: Pattern, radius: number, _angle: number, time: number, x: number, y: number) {
   if (pattern === 'planet') {
     // Project a rotating, tilted sphere onto the fixed grid. Longitude compression
     // at the limb makes the surface read as a globe rather than a flat light wave.

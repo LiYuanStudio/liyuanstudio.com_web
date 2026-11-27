@@ -97,7 +97,7 @@ export const News = React.forwardRef<HTMLElement, { items?: NewsUpdate[] }>(
         )}
         <div className="news-grid">
           {items.slice(0, 3).map((item) => (
-            <article className="news-card" key={item._id || item.slug}>
+            <article className="news-card" key={item.slug}>
               <div className="news-card-hero" aria-hidden="true">
                 <h4>{item.tag || 'News'}</h4>
               </div>

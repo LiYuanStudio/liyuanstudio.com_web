@@ -18,8 +18,8 @@ export default defineConfig({
         '**/*.d.ts',
         'src/test/**',
         'src/types.ts',
-        'src/main.tsx',
-        'src/entries/**',
+        'src/site/client.tsx',
+        'src/site/render.tsx',
       ],
       thresholds: {
         statements: 80,

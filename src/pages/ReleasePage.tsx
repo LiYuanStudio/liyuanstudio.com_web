@@ -30,7 +30,7 @@ function ReleaseIndex({ items: itemsProp }: { items?: NewsUpdate[] }) {
       <CollageGrid>
         {items.map((item, index) => (
           <CollageCard
-            key={item._id || item.slug}
+            key={item.slug}
             href={`/release/${encodeURIComponent(item.slug)}/`}
             title={item.title}
             eyebrow={item.tag || 'News'}

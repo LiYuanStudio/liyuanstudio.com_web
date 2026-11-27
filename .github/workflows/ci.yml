@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   verify:
-    name: Test, build, and validate
+    name: Test, build, and validate (Cloudflare-native)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -32,25 +32,17 @@ jobs:
       - name: Audit dependencies
         run: npm audit --audit-level=high
 
-      - name: Run tests
+      - name: Run frontend and cf-api tests
         run: npm test
-        env:
-          VITE_API_BASE_URL: /api
 
-      - name: Build frontend
-        run: npm run build
-
-      - name: Build API
+      - name: Verify cf-api typecheck and Wrangler bundle
         run: npm run build:api
 
-      - name: Verify static content build
+      - name: Verify static site build and fixture integration
         run: npm run test:site
 
-      - name: Verify workspace routing in workerd
-        run: node --test static-site/workspace-runtime.test.mjs
-
-      - name: Build deploy console
-        run: npm run build:deploy-console
+      - name: Build pure static site (empty snapshot smoke)
+        run: npm run build -- --allow-empty
 
       - name: Validate deployment tree
         run: npm run guard:clean-deploy
