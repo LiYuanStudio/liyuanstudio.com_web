@@ -5,11 +5,17 @@ import {
   checkLoginThrottle,
   clearLoginThrottle,
   createAdminSession,
+  createCliToken,
+  extractBearerToken,
   getClientIp,
   isSameOriginMutation,
+  listCliTokensForUser,
+  normalizeAccountRole,
   recordLoginFailure,
   requireAdmin,
+  resolveCliToken,
   resolveSession,
+  revokeCliTokenByHash,
   revokeCurrentSession,
 } from './auth.js';
 import { hashPassword, secretsMatch, verifyPassword } from './crypto.js';
@@ -90,7 +96,7 @@ export function createApiApp() {
     const middleware = cors({
       origin: (origin) => (allowed.includes(origin) ? origin : ''),
       allowMethods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
-      allowHeaders: ['Content-Type', 'X-API-Key', 'X-CSRF-Token', 'X-Request-Id'],
+      allowHeaders: ['Content-Type', 'Authorization', 'X-API-Key', 'X-CSRF-Token', 'X-Request-Id'],
       credentials: true,
     });
     return middleware(c, next);
@@ -204,10 +210,62 @@ export function createApiApp() {
     }
 
     const row = await c.env.DB.prepare(
-      'SELECT id, email, password_hash, display_name FROM admins WHERE email = ?',
+      'SELECT id, email, password_hash, display_name, role FROM admins WHERE email = ?',
     )
       .bind(email)
-      .first<{ id: string; email: string; password_hash: string; display_name: string }>();
+      .first<{ id: string; email: string; password_hash: string; display_name: string; role: string }>();
+
+    const valid = row ? await verifyPassword(password, row.password_hash) : false;
+    if (!row || !valid) {
+      await Promise.all([
+        recordLoginFailure(c.env.DB, ipKey),
+        recordLoginFailure(c.env.DB, emailKey),
+      ]);
+      return c.json({ error: '邮箱或密码错误' }, 401);
+    }
+
+    const role = normalizeAccountRole(row.role);
+    if (role !== 'admin') {
+      return c.json({ error: '评测账号无权登录官网内容控制台，请使用 CivBench CLI 登录' }, 403);
+    }
+
+    await Promise.all([
+      clearLoginThrottle(c.env.DB, ipKey),
+      clearLoginThrottle(c.env.DB, emailKey),
+    ]);
+
+    const admin = { id: row.id, email: row.email, displayName: row.display_name, role };
+    const { csrfToken } = await createAdminSession(c, admin);
+    return c.json({ admin, csrfToken });
+  });
+
+  // --- CivBench CLI Token Auth API (supports existing admin & tester accounts) ---
+  // 复用原有 admins 账户与 PBKDF2 密码校验，向本地 CLI 签发可吊销 Bearer Token，并可供 CivBench Worker 通过 Service Binding 鉴权。
+
+  app.post('/api/auth/cli/login', async (c) => {
+    c.header('Cache-Control', 'no-store');
+    const body = await readJsonObject(c);
+    const email = validateEmail(body.email);
+    const password = typeof body.password === 'string' ? body.password : '';
+    if (!password) return c.json({ error: '请输入密码' }, 400);
+
+    const ipKey = `cli-ip:${getClientIp(c)}`;
+    const emailKey = `cli-email:${email}`;
+    const [ipRetry, emailRetry] = await Promise.all([
+      checkLoginThrottle(c.env.DB, ipKey),
+      checkLoginThrottle(c.env.DB, emailKey),
+    ]);
+    const retryAfter = Math.max(ipRetry ?? 0, emailRetry ?? 0);
+    if (retryAfter > 0) {
+      c.header('Retry-After', String(retryAfter));
+      return c.json({ error: '登录尝试过于频繁，请稍后再试' }, 429);
+    }
+
+    const row = await c.env.DB.prepare(
+      'SELECT id, email, password_hash, display_name, role FROM admins WHERE email = ?',
+    )
+      .bind(email)
+      .first<{ id: string; email: string; password_hash: string; display_name: string; role: string }>();
 
     const valid = row ? await verifyPassword(password, row.password_hash) : false;
     if (!row || !valid) {
@@ -223,9 +281,85 @@ export function createApiApp() {
       clearLoginThrottle(c.env.DB, emailKey),
     ]);
 
-    const admin = { id: row.id, email: row.email, displayName: row.display_name };
-    const { csrfToken } = await createAdminSession(c, admin);
-    return c.json({ admin, csrfToken });
+    const user = {
+      id: row.id,
+      email: row.email,
+      displayName: row.display_name,
+      role: normalizeAccountRole(row.role),
+    };
+    const name = typeof body.name === 'string' ? body.name : typeof body.label === 'string' ? body.label : 'civbench-cli';
+    const ttlDays = typeof body.ttlDays === 'number' ? body.ttlDays : undefined;
+    const issued = await createCliToken(c.env.DB, user, { name, ttlDays });
+    return c.json({
+      token: issued.rawToken,
+      tokenInfo: issued.token,
+      user,
+    });
+  });
+
+  app.get('/api/auth/cli/whoami', async (c) => {
+    c.header('Cache-Control', 'no-store');
+    const resolved = await resolveCliToken(c);
+    if (!resolved) {
+      return c.json({ error: 'CLI 令牌无效或已过期' }, 401);
+    }
+    return c.json({ user: resolved.user, token: resolved.token });
+  });
+
+  app.post('/api/auth/cli/logout', async (c) => {
+    c.header('Cache-Control', 'no-store');
+    const rawToken = extractBearerToken(c);
+    if (!rawToken) {
+      return c.json({ error: '缺少 Bearer 令牌' }, 401);
+    }
+    await revokeCliTokenByHash(c.env.DB, rawToken);
+    return c.json({ ok: true });
+  });
+
+  app.get('/api/auth/cli/tokens', async (c) => {
+    c.header('Cache-Control', 'no-store');
+    const cli = await resolveCliToken(c);
+    if (cli) {
+      const tokens = await listCliTokensForUser(c.env.DB, cli.user.id);
+      return c.json({ user: cli.user, tokens });
+    }
+    const session = await resolveSession(c);
+    if (session) {
+      const tokens = await listCliTokensForUser(c.env.DB, session.admin.id);
+      return c.json({ user: session.admin, tokens });
+    }
+    return c.json({ error: '未登录或令牌无效' }, 401);
+  });
+
+  app.delete('/api/auth/cli/tokens/:id', async (c) => {
+    c.header('Cache-Control', 'no-store');
+    const targetId = c.req.param('id');
+    const nowIso = new Date().toISOString();
+    const cli = await resolveCliToken(c);
+    let actor = cli?.user;
+    if (!actor) {
+      const session = await resolveSession(c);
+      if (!session) return c.json({ error: '未登录或令牌无效' }, 401);
+      if (!isSameOriginMutation(c)) return c.json({ error: '请求来源校验失败' }, 403);
+      const csrfHeader = c.req.header('x-csrf-token') ?? '';
+      if (!(await secretsMatch(csrfHeader, session.csrfToken))) {
+        return c.json({ error: 'CSRF 令牌校验失败' }, 403);
+      }
+      actor = session.admin;
+    }
+
+    const res = actor.role === 'admin'
+      ? await c.env.DB.prepare('UPDATE cli_tokens SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL')
+          .bind(nowIso, targetId)
+          .run()
+      : await c.env.DB.prepare(
+          'UPDATE cli_tokens SET revoked_at = ? WHERE id = ? AND admin_id = ? AND revoked_at IS NULL',
+        )
+          .bind(nowIso, targetId, actor.id)
+          .run();
+
+    if (!res.meta.changes) return c.json({ error: 'CLI 令牌不存在或已吊销' }, 404);
+    return c.json({ ok: true });
   });
 
   app.post('/api/auth/logout', async (c) => {
@@ -266,13 +400,16 @@ export function createApiApp() {
       .bind(nextHash, now, admin.id)
       .run();
 
-    // Revoke other sessions for this admin. 清理该管理员的其他登录会话。
+    // Revoke other sessions and active CLI tokens for this admin. 清理该管理员的其他登录会话与 CLI 令牌。
     const currentSessionId = c.get('sessionId');
     if (currentSessionId) {
       await c.env.DB.prepare('DELETE FROM admin_sessions WHERE admin_id = ? AND id != ?')
         .bind(admin.id, currentSessionId)
         .run();
     }
+    await c.env.DB.prepare('UPDATE cli_tokens SET revoked_at = ? WHERE admin_id = ? AND revoked_at IS NULL')
+      .bind(now, admin.id)
+      .run();
 
     return c.json({ ok: true });
   });
@@ -340,24 +477,29 @@ export function createApiApp() {
       ? body.displayName.trim().slice(0, 40)
       : email.split('@')[0];
     const password = validatePassword(body.password);
+    const roleRaw = body.role === undefined ? 'admin' : body.role;
+    if (roleRaw !== 'admin' && roleRaw !== 'tester') {
+      throw new ValidationError('角色仅支持 admin 或 tester');
+    }
+    const role = roleRaw;
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
     const passwordHash = await hashPassword(password);
 
     try {
       await c.env.DB.prepare(
-        'INSERT INTO admins (id, email, password_hash, display_name, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+        'INSERT INTO admins (id, email, password_hash, display_name, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
       )
-        .bind(id, email, passwordHash, displayName, now, now)
+        .bind(id, email, passwordHash, displayName, role, now, now)
         .run();
     } catch (error) {
       if (error instanceof Error && /UNIQUE constraint failed/i.test(error.message)) {
-        return c.json({ error: '该管理员邮箱已存在' }, 409);
+        return c.json({ error: '该账号邮箱已存在' }, 409);
       }
       throw error;
     }
 
-    return c.json({ admin: { id, email, displayName, createdAt: now, updatedAt: now } }, 201);
+    return c.json({ admin: { id, email, displayName, role, createdAt: now, updatedAt: now } }, 201);
   });
 
   app.delete('/api/admin/admins/:id', async (c) => {
@@ -366,9 +508,16 @@ export function createApiApp() {
     if (current && current.id === targetId) {
       return c.json({ error: '不能移除当前正在登录的管理员' }, 400);
     }
-    const countRow = await c.env.DB.prepare('SELECT COUNT(*) AS count FROM admins').first<{ count: number }>();
-    if ((countRow?.count ?? 0) <= 1) {
-      return c.json({ error: '至少需要保留一位管理员' }, 400);
+    const target = await c.env.DB.prepare('SELECT id, role FROM admins WHERE id = ?')
+      .bind(targetId)
+      .first<{ id: string; role: string }>();
+    if (!target) return c.json({ error: '管理员不存在' }, 404);
+    if (target.role !== 'tester') {
+      const countRow = await c.env.DB.prepare("SELECT COUNT(*) AS count FROM admins WHERE role = 'admin'")
+        .first<{ count: number }>();
+      if ((countRow?.count ?? 0) <= 1) {
+        return c.json({ error: '至少需要保留一位管理员' }, 400);
+      }
     }
     const result = await c.env.DB.prepare('DELETE FROM admins WHERE id = ?').bind(targetId).run();
     if (!result.meta.changes) return c.json({ error: '管理员不存在' }, 404);

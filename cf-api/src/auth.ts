@@ -1,12 +1,177 @@
 import type { Next } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { randomToken, secretsMatch, sha256Hex } from './crypto.js';
-import type { AppContext, AuthenticatedAdmin } from './types.js';
+import type { AccountRole, AppContext, AuthenticatedAdmin, AuthenticatedCliToken } from './types.js';
 
 const SESSION_TTL_SECONDS = 12 * 60 * 60;
+const DEFAULT_CLI_TOKEN_TTL_DAYS = 30;
+const MAX_CLI_TOKEN_TTL_DAYS = 90;
+const CLI_TOKEN_PREFIX = 'cb_live_';
 const THROTTLE_WINDOW_MS = 15 * 60 * 1000;
 const THROTTLE_MAX_ATTEMPTS = 10;
 const MIN_SECRET_LENGTH = 32;
+
+export function normalizeAccountRole(raw: unknown): AccountRole {
+  return raw === 'tester' ? 'tester' : 'admin';
+}
+
+export function extractBearerToken(c: AppContext): string | null {
+  const header = c.req.header('authorization')?.trim();
+  if (!header) return null;
+  const match = /^Bearer\s+([^\s]+)$/i.exec(header);
+  return match ? match[1].trim() : null;
+}
+
+export async function createCliToken(
+  db: D1Database,
+  user: AuthenticatedAdmin,
+  options?: { name?: string; ttlDays?: number },
+): Promise<{ rawToken: string; token: AuthenticatedCliToken }> {
+  const name = (options?.name ?? 'civbench-cli').trim().slice(0, 64) || 'civbench-cli';
+  const rawDays = typeof options?.ttlDays === 'number' && Number.isFinite(options.ttlDays)
+    ? Math.trunc(options.ttlDays)
+    : DEFAULT_CLI_TOKEN_TTL_DAYS;
+  const ttlDays = Math.min(Math.max(rawDays, 1), MAX_CLI_TOKEN_TTL_DAYS);
+  const rawToken = `${CLI_TOKEN_PREFIX}${randomToken(32)}`;
+  const tokenPrefix = rawToken.slice(0, 14);
+  const tokenHash = await sha256Hex(rawToken);
+  const id = crypto.randomUUID();
+  const scopes = user.role === 'admin' ? ['civbench:run', 'civbench:admin'] : ['civbench:run'];
+  const now = new Date();
+  const createdAt = now.toISOString();
+  const expiresAt = new Date(now.getTime() + ttlDays * 24 * 60 * 60 * 1000).toISOString();
+
+  await db
+    .prepare(
+      `INSERT INTO cli_tokens (id, admin_id, name, token_prefix, token_hash, scopes_json, expires_at, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .bind(id, user.id, name, tokenPrefix, tokenHash, JSON.stringify(scopes), expiresAt, createdAt)
+    .run();
+
+  // Opportunistic cleanup of expired tokens. 顺带清理过期 CLI 令牌。
+  await db.prepare('DELETE FROM cli_tokens WHERE expires_at <= ?').bind(createdAt).run();
+
+  return {
+    rawToken,
+    token: {
+      id,
+      name,
+      tokenPrefix,
+      scopes,
+      expiresAt,
+      createdAt,
+    },
+  };
+}
+
+export async function resolveCliToken(c: AppContext): Promise<{
+  user: AuthenticatedAdmin;
+  token: AuthenticatedCliToken;
+} | null> {
+  const rawToken = extractBearerToken(c);
+  if (!rawToken || !rawToken.startsWith(CLI_TOKEN_PREFIX)) return null;
+  const tokenHash = await sha256Hex(rawToken);
+  const nowIso = new Date().toISOString();
+  const row = await c.env.DB.prepare(
+    `SELECT t.id AS token_id, t.name, t.token_prefix, t.scopes_json, t.expires_at, t.created_at, t.last_used_at,
+            a.id AS admin_id, a.email, a.display_name, a.role
+     FROM cli_tokens t
+     JOIN admins a ON a.id = t.admin_id
+     WHERE t.token_hash = ? AND t.revoked_at IS NULL AND t.expires_at > ?`,
+  )
+    .bind(tokenHash, nowIso)
+    .first<{
+      token_id: string;
+      name: string;
+      token_prefix: string;
+      scopes_json: string;
+      expires_at: string;
+      created_at: string;
+      last_used_at: string | null;
+      admin_id: string;
+      email: string;
+      display_name: string;
+      role: string;
+    }>();
+
+  if (!row) return null;
+
+  await c.env.DB.prepare('UPDATE cli_tokens SET last_used_at = ? WHERE id = ?')
+    .bind(nowIso, row.token_id)
+    .run();
+
+  let scopes: string[] = ['civbench:run'];
+  try {
+    const parsed = JSON.parse(row.scopes_json);
+    if (Array.isArray(parsed)) {
+      scopes = parsed.filter((item): item is string => typeof item === 'string');
+    }
+  } catch {
+    scopes = ['civbench:run'];
+  }
+
+  return {
+    user: {
+      id: row.admin_id,
+      email: row.email,
+      displayName: row.display_name,
+      role: normalizeAccountRole(row.role),
+    },
+    token: {
+      id: row.token_id,
+      name: row.name,
+      tokenPrefix: row.token_prefix,
+      scopes,
+      expiresAt: row.expires_at,
+      createdAt: row.created_at,
+      lastUsedAt: nowIso,
+    },
+  };
+}
+
+export async function revokeCliTokenByHash(db: D1Database, rawToken: string): Promise<boolean> {
+  const tokenHash = await sha256Hex(rawToken);
+  const nowIso = new Date().toISOString();
+  const res = await db
+    .prepare('UPDATE cli_tokens SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL')
+    .bind(nowIso, tokenHash)
+    .run();
+  return Number(res.meta.changes ?? 0) > 0;
+}
+
+export async function listCliTokensForUser(db: D1Database, userId: string): Promise<AuthenticatedCliToken[]> {
+  const nowIso = new Date().toISOString();
+  const { results } = await db
+    .prepare(
+      `SELECT id, name, token_prefix, scopes_json, expires_at, created_at, last_used_at
+       FROM cli_tokens
+       WHERE admin_id = ? AND revoked_at IS NULL AND expires_at > ?
+       ORDER BY created_at DESC`,
+    )
+    .bind(userId, nowIso)
+    .all<Record<string, unknown>>();
+  return results.map((row) => {
+    let scopes: string[] = ['civbench:run'];
+    try {
+      const parsed = JSON.parse(String(row.scopes_json ?? '[]'));
+      if (Array.isArray(parsed)) {
+        scopes = parsed.filter((item): item is string => typeof item === 'string');
+      }
+    } catch {
+      scopes = ['civbench:run'];
+    }
+    return {
+      id: String(row.id),
+      name: String(row.name),
+      tokenPrefix: String(row.token_prefix),
+      scopes,
+      expiresAt: String(row.expires_at),
+      createdAt: String(row.created_at),
+      lastUsedAt: row.last_used_at ? String(row.last_used_at) : undefined,
+    };
+  });
+}
 
 function isHttpsRequest(c: AppContext): boolean {
   return new URL(c.req.url).protocol === 'https:';
@@ -131,10 +296,10 @@ export async function resolveSession(c: AppContext): Promise<{
   const tokenHash = await sha256Hex(rawToken);
   const nowIso = new Date().toISOString();
   const row = await c.env.DB.prepare(
-    `SELECT s.id AS session_id, s.csrf_token, a.id AS admin_id, a.email, a.display_name
+    `SELECT s.id AS session_id, s.csrf_token, a.id AS admin_id, a.email, a.display_name, a.role
      FROM admin_sessions s
      JOIN admins a ON a.id = s.admin_id
-     WHERE s.token_hash = ? AND s.expires_at > ?`,
+     WHERE s.token_hash = ? AND s.expires_at > ? AND a.role = 'admin'`,
   )
     .bind(tokenHash, nowIso)
     .first<{
@@ -143,6 +308,7 @@ export async function resolveSession(c: AppContext): Promise<{
       admin_id: string;
       email: string;
       display_name: string;
+      role: string;
     }>();
 
   if (!row) return null;
@@ -153,6 +319,7 @@ export async function resolveSession(c: AppContext): Promise<{
       id: row.admin_id,
       email: row.email,
       displayName: row.display_name,
+      role: normalizeAccountRole(row.role),
     },
   };
 }

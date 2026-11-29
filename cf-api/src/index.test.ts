@@ -6,7 +6,10 @@ import { hashPassword, verifyPassword } from './crypto.js';
 import { createApiApp } from './index.js';
 import type { WorkerBindings } from './types.js';
 
-const MIGRATION_SQL = readFileSync(resolve(import.meta.dirname, '../migrations/0001_initial.sql'), 'utf8');
+const MIGRATION_SQL = [
+  readFileSync(resolve(import.meta.dirname, '../migrations/0001_initial.sql'), 'utf8'),
+  readFileSync(resolve(import.meta.dirname, '../migrations/0002_civbench_cli_auth.sql'), 'utf8'),
+].join('\n');
 
 // Real SQLite adapter implementing Cloudflare D1Database for high-fidelity tests.
 // 使用 Node 内置 SQLite 驱动模拟 Cloudflare D1 接口，直接执行真实迁移 DDL 与参数化 SQL。
@@ -297,5 +300,101 @@ describe('cf-api Worker + D1 Console', () => {
       body: JSON.stringify({ email: 'admin@liyuanstudio.com', password: 'StrongPass!12345' }),
     });
     expect(locked.status).toBe(429);
+  });
+
+  it('supports CivBench CLI login, token introspection, revocation, and tester role isolation', async () => {
+    // Existing admin can sign in via CLI without browser Origin header
+    const cliLogin = await req('/api/auth/cli/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'admin@liyuanstudio.com',
+        password: 'StrongPass!12345',
+        label: 'workstation',
+        ttlDays: 14,
+      }),
+    });
+    expect(cliLogin.status).toBe(200);
+    const cliPayload = (await cliLogin.json()) as {
+      token: string;
+      tokenInfo: { id: string; name: string; scopes: string[] };
+      user: { id: string; email: string; role: string };
+    };
+    expect(cliPayload.token.startsWith('cb_live_')).toBe(true);
+    expect(cliPayload.user.role).toBe('admin');
+    expect(cliPayload.tokenInfo.scopes).toEqual(['civbench:run', 'civbench:admin']);
+
+    // Whoami works with Bearer token (also used over Service Binding by CivBench Worker)
+    const whoami = await req('/api/auth/cli/whoami', {
+      headers: { Authorization: `Bearer ${cliPayload.token}` },
+    });
+    expect(whoami.status).toBe(200);
+    const whoBody = (await whoami.json()) as { user: { email: string; role: string }; token: { id: string } };
+    expect(whoBody.user.email).toBe('admin@liyuanstudio.com');
+    expect(whoBody.token.id).toBe(cliPayload.tokenInfo.id);
+
+    // Admin creates a tester account via console session
+    const { cookie, csrfToken } = await loginCookie();
+    const createTester = await req('/api/admin/admins', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://api.liyuanstudio.com',
+        Cookie: cookie,
+        'X-CSRF-Token': csrfToken,
+      },
+      body: JSON.stringify({
+        email: 'tester@liyuanstudio.com',
+        displayName: 'CivBench Tester',
+        password: 'TesterPass!12345',
+        role: 'tester',
+      }),
+    });
+    expect(createTester.status).toBe(201);
+
+    // Tester is blocked from CMS web console login
+    const testerConsole = await req('/api/auth/login', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'https://api.liyuanstudio.com',
+      },
+      body: JSON.stringify({ email: 'tester@liyuanstudio.com', password: 'TesterPass!12345' }),
+    });
+    expect(testerConsole.status).toBe(403);
+
+    // Tester can log into CivBench CLI with civbench:run scope only
+    const testerCli = await req('/api/auth/cli/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'tester@liyuanstudio.com', password: 'TesterPass!12345' }),
+    });
+    expect(testerCli.status).toBe(200);
+    const testerPayload = (await testerCli.json()) as {
+      token: string;
+      tokenInfo: { id: string; scopes: string[] };
+      user: { role: string };
+    };
+    expect(testerPayload.user.role).toBe('tester');
+    expect(testerPayload.tokenInfo.scopes).toEqual(['civbench:run']);
+
+    // Tester cannot revoke admin's token
+    const crossRevoke = await req(`/api/auth/cli/tokens/${cliPayload.tokenInfo.id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${testerPayload.token}` },
+    });
+    expect(crossRevoke.status).toBe(404);
+
+    // CLI logout revokes tester token immediately
+    const logoutRes = await req('/api/auth/cli/logout', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${testerPayload.token}` },
+    });
+    expect(logoutRes.status).toBe(200);
+
+    const afterLogout = await req('/api/auth/cli/whoami', {
+      headers: { Authorization: `Bearer ${testerPayload.token}` },
+    });
+    expect(afterLogout.status).toBe(401);
   });
 });

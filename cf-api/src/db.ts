@@ -47,6 +47,7 @@ export interface AdminRecord {
   id: string;
   email: string;
   displayName: string;
+  role: 'admin' | 'tester';
   createdAt: string;
   updatedAt: string;
 }
@@ -554,12 +555,13 @@ export async function deleteBlogPost(db: D1Database, id: string): Promise<void> 
 
 export async function listAdmins(db: D1Database): Promise<AdminRecord[]> {
   const { results } = await db
-    .prepare('SELECT id, email, display_name, created_at, updated_at FROM admins ORDER BY created_at ASC')
+    .prepare('SELECT id, email, display_name, role, created_at, updated_at FROM admins ORDER BY created_at ASC')
     .all<Record<string, unknown>>();
   return results.map((row) => ({
     id: String(row.id),
     email: String(row.email),
     displayName: String(row.display_name),
+    role: row.role === 'tester' ? 'tester' : 'admin',
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at),
   }));
