@@ -23,7 +23,10 @@ function PublicPage({ content, pathname }: StaticSiteState) {
   if (pathname === '/') return <App />;
   if (pathname === '/products/') return <><SkipLink /><ProductsPage /></>;
   if (pathname === '/products/papyrusdesktop/') return <><SkipLink /><PapyrusDesktopPage /></>;
-  if (pathname === '/ratings/') return <><SkipLink /><RatingsMockPage /></>;
+  if (pathname === '/ratings/' || pathname.startsWith('/ratings/')) {
+    const slug = pathname.replace(/^\/ratings\//, '').replace(/\/$/, '');
+    return <><SkipLink /><RatingsMockPage assetSlug={slug || undefined} /></>;
+  }
   if (pathname.startsWith('/release/')) return <><SkipLink /><ReleasePage /></>;
   if (pathname === '/blog/') {
     return <><SkipLink /><ContentHubLayout current="blog" title="博客" description="产品迭代、技术探索与创作记录。">

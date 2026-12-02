@@ -1,5 +1,6 @@
 import type { PublicContent, PublicPost } from '../lib/public-content.js';
 import { getPublicPostPath, getPublicProfilePath, matchProfileContentPath } from '../lib/profile-path.js';
+import { SUBSCRIPTION_ASSETS } from '../data/ratings-mock.js';
 import type { StaticSiteState } from './context.js';
 
 export interface SitePageInfo {
@@ -26,6 +27,13 @@ export function getSitePages(content: PublicContent): SitePageInfo[] {
   add('/products/', '产品 | LiYuan Studio', '探索 LiYuan Studio 的产品。');
   add('/products/papyrusdesktop/', 'Papyrus Desktop | LiYuan Studio', '离线优先的智能学习空间。');
   add('/ratings/', 'AI 订阅信用大盘 | LiYuan Studio', 'AI 订阅信用评级与用户普查行情终端（V1.0 Mock）。');
+  for (const asset of SUBSCRIPTION_ASSETS) {
+    add(
+      `/ratings/${asset.id}/`,
+      `${asset.name} (${asset.rating}) | AI 订阅信用大盘`,
+      `${asset.name} 信用评级 ${asset.rating} · 点阵小时K/日K/周K 小盘行情。`,
+    );
+  }
   add('/release/', '动态 | LiYuan Studio', '产品更新、品牌动向与团队成长的一线消息。', {
     ...empty, news: content.news.map((item) => ({ ...item, content: '' })),
   });

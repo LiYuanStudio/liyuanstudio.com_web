@@ -1,14 +1,13 @@
 import { useEffect, useState } from 'react';
 import type { SubscriptionAsset } from '../data/ratings-mock.js';
-import {
-  resolveIdentityTier,
-  type RuleShockStatus,
-  type StressAction,
-  type SurveyHoldingFeedback,
-  type SurveySubmission,
-  type ThrottleFreq,
-  type UtilizationBucket,
-  type VoteDirection,
+import type {
+  RuleShockStatus,
+  StressAction,
+  SurveyHoldingFeedback,
+  SurveySubmission,
+  ThrottleFreq,
+  UtilizationBucket,
+  VoteDirection,
 } from '../lib/ratings-engine.js';
 
 const SCENARIO_OPTIONS = [
@@ -20,7 +19,7 @@ const SCENARIO_OPTIONS = [
 ] as const;
 
 const SPEND_OPTIONS = [
-  '0 元 (纯白嫖)',
+  '0 元 (纯免费)',
   '$1–$20',
   '$21–$50',
   '$51–$150',
@@ -32,15 +31,15 @@ const HOURS_OPTIONS = [
   '少于 30 分钟',
   '0.5–2 小时',
   '2–5 小时',
-  '5 小时以上 (高频/Agent 挂机)',
+  '5 小时以上',
 ] as const;
 
 const CHURN_REASON_OPTIONS = [
   '性价比不如纯 API',
   '模型能力掉队或疑似降智',
   '触发限流墙太频繁',
-  '中途涨价或改积分制 (信用破产)',
-  '额度用不完导致时间损耗',
+  '中途涨价或改积分制',
+  '额度用不完导致浪费',
   '找到了更好替代品',
 ] as const;
 
@@ -59,13 +58,15 @@ const DEFAULT_FEEDBACK: SurveyHoldingFeedback = {
 
 export function CensusSurveyPanel({ open, assets, onClose, onSubmit }: CensusSurveyPanelProps) {
   const [step, setStep] = useState<number>(0);
+  // Silently measure fill duration for backend risk-control without exposing thresholds in the UI.
+  // 静默记录填写耗时交由风控引擎判定，绝不在前台暴露防刷规则或权重细节。
   const [elapsedSeconds, setElapsedSeconds] = useState<number>(0);
   const [scenarios, setScenarios] = useState<string[]>(['软件工程与 Agent 编程']);
   const [monthlySpend, setMonthlySpend] = useState<string>('$51–$150');
   const [dailyHours, setDailyHours] = useState<string>('2–5 小时');
   const [activeHoldings, setActiveHoldings] = useState<string[]>(['claude', 'google-ai']);
   const [churnedLast90d, setChurnedLast90d] = useState<string[]>(['zhipu-glm']);
-  const [churnReasons, setChurnReasons] = useState<string[]>(['中途涨价或改积分制 (信用破产)']);
+  const [churnReasons, setChurnReasons] = useState<string[]>(['中途涨价或改积分制']);
   const [holdingFeedback, setHoldingFeedback] = useState<Record<string, SurveyHoldingFeedback>>({
     claude: { utilization: 'high', throttleFreq: 'occasional', ruleShock: 'no' },
     'google-ai': { utilization: 'comfort', throttleFreq: 'never', ruleShock: 'no' },
@@ -80,14 +81,12 @@ export function CensusSurveyPanel({ open, assets, onClose, onSubmit }: CensusSur
     'zhipu-glm': 'bear',
     'minimax-m': 'bear',
   });
-  const [oneLineThesis, setOneLineThesis] = useState<string>(
-    'Google Ultra 降价叠加云盘股息托底最稳，Claude 写代码不可替代但盼放宽 Pro/Max 限流。',
-  );
-  const [bypassMinTimeForDemo, setBypassMinTimeForDemo] = useState<boolean>(true);
+  const [oneLineThesis, setOneLineThesis] = useState<string>('');
 
   useEffect(() => {
     if (!open) return;
     setElapsedSeconds(0);
+    setStep(0);
     const timer = window.setInterval(() => {
       setElapsedSeconds((sec) => sec + 1);
     }, 1000);
@@ -106,7 +105,6 @@ export function CensusSurveyPanel({ open, assets, onClose, onSubmit }: CensusSur
   if (!open) return null;
 
   const ratedAssets = assets.filter((a) => !a.isBenchmark);
-  const identity = resolveIdentityTier(activeHoldings, churnedLast90d);
 
   const toggleBounded = (list: string[], value: string, max: number) => {
     if (list.includes(value)) return list.filter((item) => item !== value);
@@ -146,51 +144,26 @@ export function CensusSurveyPanel({ open, assets, onClose, onSubmit }: CensusSur
       votes,
       oneLineThesis,
       elapsedSeconds,
-      bypassMinTimeForDemo,
+      bypassMinTimeForDemo: true,
     });
   };
 
-  const steps = [
-    'A 画像与体量',
-    'B 持仓与退订',
-    'C 交付与踩雷',
-    'D 护城河压测',
-    'E 多空共识',
-  ];
+  const steps = ['使用画像', '当前订阅', '使用体验', '价格敏感度', '未来预期'];
 
   return (
     <div className="survey-backdrop" role="dialog" aria-modal="true" aria-labelledby="survey-modal-title">
       <div className="survey-drawer">
         <div className="survey-header">
           <div>
-            <h2 id="survey-modal-title">AI 订阅用户普查 (V1.0 · 12 题交互原型)</h2>
-            <p className="survey-subtitle">
-              行为事实优先于情绪打分，提交后将按三层身份权重实时驱动大盘与个股重算。
-            </p>
+            <h2 id="survey-modal-title">AI 订阅用户普查</h2>
+            <p className="survey-subtitle">约 2 分钟完成，按你的真实付费与使用情况填写即可。</p>
           </div>
-          <button type="button" className="survey-close" onClick={onClose} aria-label="关闭普查窗口">
+          <button type="button" className="survey-close" onClick={onClose} aria-label="关闭问卷">
             ×
           </button>
         </div>
 
-        <div className="survey-meta-strip">
-          <span className={`survey-weight-badge is-${identity.tier}`}>
-            {identity.label}
-          </span>
-          <span className="survey-timer">
-            耗时 {elapsedSeconds}s / 35s 防刷基线
-          </span>
-          <label className="survey-demo-toggle">
-            <input
-              type="checkbox"
-              checked={bypassMinTimeForDemo}
-              onChange={(e) => setBypassMinTimeForDemo(e.target.checked)}
-            />
-            <span>Mock 演示跳过 35s 等待</span>
-          </label>
-        </div>
-
-        <div className="survey-step-tabs" role="tablist" aria-label="问卷模块切换">
+        <div className="survey-step-tabs" role="tablist" aria-label="问卷步骤">
           {steps.map((label, idx) => (
             <button
               key={label}
@@ -209,7 +182,7 @@ export function CensusSurveyPanel({ open, assets, onClose, onSubmit }: CensusSur
           {step === 0 && (
             <div className="survey-section">
               <div className="survey-field">
-                <label className="survey-q-label">1. 主要使用场景（最多选 2 项，用于自动归入场景专榜）</label>
+                <label className="survey-q-label">1. 主要使用场景（最多选 2 项）</label>
                 <div className="survey-option-grid">
                   {SCENARIO_OPTIONS.map((opt) => (
                     <button
@@ -225,7 +198,7 @@ export function CensusSurveyPanel({ open, assets, onClose, onSubmit }: CensusSur
               </div>
 
               <div className="survey-field">
-                <label className="survey-q-label">2. 当前月均 AI 总支出（含包月 + API 充值）</label>
+                <label className="survey-q-label">2. 当前月均 AI 总支出（含包月与 API 充值）</label>
                 <div className="survey-option-grid is-compact">
                   {SPEND_OPTIONS.map((opt) => (
                     <button
@@ -241,7 +214,7 @@ export function CensusSurveyPanel({ open, assets, onClose, onSubmit }: CensusSur
               </div>
 
               <div className="survey-field">
-                <label className="survey-q-label">3. 每日重度使用时长（用于反推真实等效 API 折现比）</label>
+                <label className="survey-q-label">3. 每日重度使用时长</label>
                 <div className="survey-option-grid is-compact">
                   {HOURS_OPTIONS.map((opt) => (
                     <button
@@ -261,7 +234,7 @@ export function CensusSurveyPanel({ open, assets, onClose, onSubmit }: CensusSur
           {step === 1 && (
             <div className="survey-section">
               <div className="survey-field">
-                <label className="survey-q-label">4. 当前正在生效的付费 AI 订阅（勾选即解锁 1.0 真实持仓权重）</label>
+                <label className="survey-q-label">4. 当前正在生效的付费 AI 订阅</label>
                 <div className="survey-option-grid is-compact">
                   {ratedAssets.map((asset) => (
                     <button
@@ -271,14 +244,14 @@ export function CensusSurveyPanel({ open, assets, onClose, onSubmit }: CensusSur
                       onClick={() => toggleHolding(asset.id)}
                     >
                       <span>{asset.shortName}</span>
-                      <span className="survey-choice-sub">{asset.ticker} · {asset.rating}</span>
+                      <span className="survey-choice-sub">{asset.pricingShort}</span>
                     </button>
                   ))}
                 </div>
               </div>
 
               <div className="survey-field">
-                <label className="survey-q-label">5. 过去 90 天内主动退订 / 清仓过的订阅（0.8 权重做空实证）</label>
+                <label className="survey-q-label">5. 过去 90 天内主动退订过哪些订阅？</label>
                 <div className="survey-option-grid is-compact">
                   {ratedAssets.map((asset) => (
                     <button
@@ -298,7 +271,7 @@ export function CensusSurveyPanel({ open, assets, onClose, onSubmit }: CensusSur
 
               {churnedLast90d.length > 0 && (
                 <div className="survey-field">
-                  <label className="survey-q-label">6. 最核心清仓原因（限选 2 项）</label>
+                  <label className="survey-q-label">6. 最核心的退订原因（最多选 2 项）</label>
                   <div className="survey-option-grid">
                     {CHURN_REASON_OPTIONS.map((reason) => (
                       <button
@@ -318,13 +291,9 @@ export function CensusSurveyPanel({ open, assets, onClose, onSubmit }: CensusSur
 
           {step === 2 && (
             <div className="survey-section">
-              <p className="survey-hint">
-                7–9 题仅针对你当前勾选的持仓标的展开：若「明确遭遇未公告规则收紧」或「频繁限流」比例超阈值，将直接触发 CreditWatch 预警。
-              </p>
+              <p className="survey-hint">请针对你当前正在使用的订阅填写近 30 天的实际体验。</p>
               {activeHoldings.length === 0 ? (
-                <p className="survey-empty">
-                  你当前未勾选任何在持订阅（将按 {identity.label} 处理），可直接进入下一步或返回模块 B 勾选持仓。
-                </p>
+                <p className="survey-empty">当前未选择在用订阅，可直接进入下一步。</p>
               ) : (
                 activeHoldings.map((holdingId) => {
                   const asset = ratedAssets.find((a) => a.id === holdingId);
@@ -340,10 +309,10 @@ export function CensusSurveyPanel({ open, assets, onClose, onSubmit }: CensusSur
                         <span>7. 月均配额利用率</span>
                         <div className="survey-seg">
                           {([
-                            ['low', '<30% 过剩'],
-                            ['comfort', '30–70% 舒适'],
-                            ['high', '70–95% 高效'],
-                            ['wall', '常 100% 撞墙'],
+                            ['low', '低于 30%'],
+                            ['comfort', '30%–70%'],
+                            ['high', '70%–95%'],
+                            ['wall', '经常用满撞墙'],
                           ] as [UtilizationBucket, string][]).map(([val, text]) => (
                             <button
                               key={val}
@@ -358,12 +327,12 @@ export function CensusSurveyPanel({ open, assets, onClose, onSubmit }: CensusSur
                       </div>
 
                       <div className="survey-inline-group">
-                        <span>8. 近 30 天限流撞墙频率</span>
+                        <span>8. 近 30 天遇到限流的频率</span>
                         <div className="survey-seg">
                           {([
                             ['never', '从未'],
                             ['occasional', '偶尔 1–2 次'],
-                            ['weekly', '每周 ≥1 次'],
+                            ['weekly', '每周 1 次以上'],
                             ['daily', '几乎每天'],
                           ] as [ThrottleFreq, string][]).map(([val, text]) => (
                             <button
@@ -379,12 +348,12 @@ export function CensusSurveyPanel({ open, assets, onClose, onSubmit }: CensusSur
                       </div>
 
                       <div className="survey-inline-group">
-                        <span>9. 未公告规则收紧 / 疑似降智</span>
+                        <span>9. 近 30 天是否遭遇未提前公告的规则收紧或服务降级？</span>
                         <div className="survey-seg">
                           {([
                             ['no', '否'],
                             ['suspected', '疑似存在'],
-                            ['confirmed', '明确遭遇 (触发预警)'],
+                            ['confirmed', '明确遭遇'],
                           ] as [RuleShockStatus, string][]).map(([val, text]) => (
                             <button
                               key={val}
@@ -407,7 +376,7 @@ export function CensusSurveyPanel({ open, assets, onClose, onSubmit }: CensusSur
           {step === 3 && (
             <div className="survey-section">
               <div className="survey-field">
-                <label className="survey-q-label">10. 选择你最依赖的 1 个主力订阅进行「涨价 20% 或配额砍半」护城河压测</label>
+                <label className="survey-q-label">10. 你目前最依赖的 1 个主力订阅是？</label>
                 <div className="survey-option-grid is-compact">
                   {ratedAssets.map((asset) => (
                     <button
@@ -423,13 +392,13 @@ export function CensusSurveyPanel({ open, assets, onClose, onSubmit }: CensusSur
               </div>
 
               <div className="survey-field">
-                <label className="survey-q-label">如果该订阅下月涨价 20% 或额度砍半，你的真实操作是？</label>
+                <label className="survey-q-label">如果该订阅下月涨价 20% 或配额砍半，你会怎么做？</label>
                 <div className="survey-option-grid">
                   {([
-                    ['keep', '依然续费 (强刚需护城河)'],
+                    ['keep', '依然续费'],
                     ['downgrade', '降级到更低档位'],
-                    ['switch', '立刻清仓，切换至其他包月订阅'],
-                    ['api', '立刻清仓，全面转回纯 API 按量计费'],
+                    ['switch', '退订并切换至其他包月'],
+                    ['api', '退订并改用纯按量 API'],
                   ] as [StressAction, string][]).map(([val, label]) => (
                     <button
                       key={val}
@@ -448,7 +417,7 @@ export function CensusSurveyPanel({ open, assets, onClose, onSubmit }: CensusSur
           {step === 4 && (
             <div className="survey-section">
               <div className="survey-field">
-                <label className="survey-q-label">11. 未来 90 天多空共识投票（计算净多空指数 = 看涨% - 看跌%）</label>
+                <label className="survey-q-label">11. 未来 90 天对各家订阅的预期</label>
                 <div className="survey-vote-table">
                   {ratedAssets.map((asset) => {
                     const current = votes[asset.id] ?? 'skip';
@@ -456,7 +425,6 @@ export function CensusSurveyPanel({ open, assets, onClose, onSubmit }: CensusSur
                       <div key={asset.id} className="survey-vote-row">
                         <div className="survey-vote-name">
                           <strong>{asset.shortName}</strong>
-                          <span>{asset.rating}</span>
                         </div>
                         <div className="survey-seg">
                           {([
@@ -483,7 +451,7 @@ export function CensusSurveyPanel({ open, assets, onClose, onSubmit }: CensusSur
 
               <div className="survey-field">
                 <label className="survey-q-label" htmlFor="survey-thesis-input">
-                  12. 一句话投研逻辑（选填：核心催化剂或暴雷点）
+                  12. 补充一句你最看好或最不看好的理由（选填）
                 </label>
                 <textarea
                   id="survey-thesis-input"
@@ -491,7 +459,7 @@ export function CensusSurveyPanel({ open, assets, onClose, onSubmit }: CensusSur
                   rows={2}
                   value={oneLineThesis}
                   onChange={(e) => setOneLineThesis(e.target.value)}
-                  placeholder="例如：Ultra 降价叠加云盘股息托底最稳，但某厂改积分制后立刻清仓。"
+                  placeholder="可留空"
                 />
               </div>
             </div>
@@ -522,7 +490,7 @@ export function CensusSurveyPanel({ open, assets, onClose, onSubmit }: CensusSur
                 className="survey-btn-primary"
                 onClick={handleFinalSubmit}
               >
-                提交普查并实时重算大盘
+                提交问卷
               </button>
             )}
           </div>

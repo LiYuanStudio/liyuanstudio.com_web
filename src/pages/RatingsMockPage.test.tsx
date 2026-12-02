@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { RatingsMockPage } from './RatingsMockPage.js';
+import { RatingsMockPage, getRatingAssetPath } from './RatingsMockPage.js';
 import {
   applyBayesianShrinkage,
   applySurveySubmission,
@@ -9,63 +9,74 @@ import {
   simulateMassThrottleShock,
 } from '../lib/ratings-engine.js';
 import { SUBSCRIPTION_ASSETS } from '../data/ratings-mock.js';
+import { getSitePages } from '../site/pages.js';
+import { siteFixture } from '../test/site-fixture.js';
 
-describe('RatingsMockPage dot-matrix K-line terminal', () => {
-  it('renders composite K-line board and all 7 subscription sub-boards', () => {
+describe('RatingsMockPage composite and dedicated sub-board routes', () => {
+  it('renders composite K-line board with dedicated links to all 7 subscription sub-boards', () => {
     render(<RatingsMockPage />);
     expect(screen.getByRole('heading', { level: 1, name: 'AI 订阅信用大盘' })).toBeInTheDocument();
-    expect(screen.getByText('AI-CRI')).toBeInTheDocument();
-    expect(screen.getByText('Google AI')).toBeInTheDocument();
-    expect(screen.getByText('Claude')).toBeInTheDocument();
-    expect(screen.getByText('ChatGPT')).toBeInTheDocument();
-    expect(screen.getByText('Kimi Code')).toBeInTheDocument();
-    expect(screen.getByText('智谱 GLM')).toBeInTheDocument();
-    expect(screen.getByText('MiniMax M')).toBeInTheDocument();
-    expect(screen.getAllByText('DeepSeek API').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByRole('tab', { name: '小时K' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: '日K' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('tab', { name: '周K' })).toBeInTheDocument();
+
+    for (const asset of SUBSCRIPTION_ASSETS) {
+      const link = screen.getByRole('link', { name: new RegExp(asset.ticker) });
+      expect(link).toHaveAttribute('href', getRatingAssetPath(asset.id));
+    }
+  });
+
+  it('registers /ratings/ and all 7 /ratings/<slug>/ static routes in getSitePages', () => {
+    const paths = getSitePages(siteFixture).map((p) => p.pathname);
+    expect(paths).toContain('/ratings/');
+    for (const asset of SUBSCRIPTION_ASSETS) {
+      expect(paths).toContain(`/ratings/${asset.id}/`);
+    }
+  });
+
+  it('renders dedicated sub-board page with back-to-composite link and CreditWatch alert', () => {
+    render(<RatingsMockPage assetSlug="zhipu-glm" />);
+    expect(screen.getByRole('heading', { level: 1, name: '智谱 GLM Coding Plan' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '← 信用大盘' })).toHaveAttribute('href', '/ratings/');
+    expect(screen.getByRole('alert')).toHaveTextContent(/强制下调两档/);
+    expect(screen.getByText('算力折现 PE')).toBeInTheDocument();
+    expect(screen.getByText('90D 留存率')).toBeInTheDocument();
   });
 
   it('switches between 小时K, 日K, and 周K cleanly', () => {
-    render(<RatingsMockPage />);
+    render(<RatingsMockPage assetSlug="google-ai" />);
     fireEvent.click(screen.getByRole('tab', { name: '小时K' }));
     expect(screen.getByRole('tab', { name: '小时K' })).toHaveAttribute('aria-selected', 'true');
     fireEvent.click(screen.getByRole('tab', { name: '周K' }));
     expect(screen.getByRole('tab', { name: '周K' })).toHaveAttribute('aria-selected', 'true');
   });
 
-  it('switches to a subscription sub-board and shows its K-line header and CreditWatch line', () => {
-    render(<RatingsMockPage />);
-    fireEvent.click(screen.getByRole('button', { name: /ZHIP-GL/ }));
-    expect(screen.getByRole('heading', { level: 1, name: '智谱 GLM Coding Plan' })).toBeInTheDocument();
-    expect(screen.getByRole('alert')).toHaveTextContent(/强制下调两档/);
-  });
-
   it('toggles color scheme, triggers shock demo, and resets baseline', () => {
-    const { container } = render(<RatingsMockPage />);
+    const { container } = render(<RatingsMockPage assetSlug="claude" />);
     expect(container.querySelector('.color-mode-cn')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '青涨红跌' }));
     expect(container.querySelector('.color-mode-global')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: '模拟问卷限流冲击' }));
+    fireEvent.click(screen.getByRole('button', { name: '模拟 Claude 限流冲击' }));
     expect(screen.getByRole('status')).toHaveTextContent(/强降两档/);
 
     fireEvent.click(screen.getByRole('button', { name: '恢复基线' }));
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
-  it('submits the 12-question survey drawer and recalculates live K-line and composite', () => {
-    render(<RatingsMockPage />);
+  it('submits the 12-question survey drawer without exposing risk-control internals', () => {
+    render(<RatingsMockPage assetSlug="google-ai" />);
     fireEvent.click(screen.getByRole('button', { name: '参与普查' }));
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toBeInTheDocument();
+    expect(dialog).not.toHaveTextContent(/防刷|权重|跳过 35s/);
 
-    fireEvent.click(screen.getByRole('tab', { name: 'E 多空共识' }));
-    fireEvent.click(screen.getByRole('button', { name: '提交普查并实时重算大盘' }));
+    fireEvent.click(screen.getByRole('tab', { name: '未来预期' }));
+    fireEvent.click(screen.getByRole('button', { name: '提交问卷' }));
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent(/最新 K 线与大盘已实时重算/);
+    expect(screen.getByRole('status')).toHaveTextContent(/感谢参与/);
   });
 
   it('enforces anti-sybil guard, observer isolation, and forced 2-notch downgrade', () => {

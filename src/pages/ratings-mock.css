@@ -165,6 +165,95 @@
   padding: 24px 0 56px;
 }
 
+/* Sub-board breadcrumb & sibling URL switcher */
+.subboard-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.subboard-back-link {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--ly-border-strong);
+  border-radius: 999px;
+  color: var(--ly-text);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.subboard-back-link:hover {
+  border-color: #14b8a6;
+  background: rgba(20, 184, 166, 0.12);
+}
+
+.subboard-siblings {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.subboard-siblings::-webkit-scrollbar {
+  display: none;
+}
+
+.subboard-pill {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--ly-border);
+  border-radius: 999px;
+  background: #0b0b0f;
+  color: var(--ly-text-soft);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
+}
+
+.subboard-pill:hover {
+  border-color: var(--ly-border-strong);
+  color: #ffffff;
+}
+
+.subboard-pill.is-active {
+  border-color: #14b8a6;
+  background: rgba(20, 184, 166, 0.14);
+  color: #ffffff;
+}
+
+.subboard-pill-grade {
+  color: var(--ly-text-muted);
+  font-size: 13px;
+}
+
+.kline-pricing-tag {
+  color: var(--ly-text-muted);
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.subboard-stage-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
 .ratings-live-banner {
   display: flex;
   align-items: center;
@@ -465,6 +554,7 @@
   background: #0b0b0f;
   color: var(--ly-text);
   text-align: left;
+  text-decoration: none;
   cursor: pointer;
   transition: border-color 160ms ease, background-color 160ms ease, transform 160ms ease;
 }
