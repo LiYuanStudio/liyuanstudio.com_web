@@ -308,8 +308,8 @@ h1 {
 
 .product-grid {
   display: grid;
-  width: 92%;
-  align-self: flex-start;
+  width: 100%;
+  justify-items: center;
   grid-template-columns: minmax(0, 1fr);
 }
 

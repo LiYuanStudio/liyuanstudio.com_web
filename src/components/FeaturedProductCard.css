@@ -1,0 +1,237 @@
+/* Featured 4:3 Papyrus Desktop card: 0.618 left info card + 0.382 native generator material
+ * with continuous same-hue transition and subtle liquid-glass edge refraction.
+ * 4:3 黄金分割产品卡：左 0.618 极简信息区 + 右 0.382 本地生成材质，同色渐变融合并附克制液态玻璃边缘高光。 */
+
+.product-card.product-card-featured {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  width: min(760px, 100%);
+  min-height: 0;
+  aspect-ratio: 4 / 3;
+  border: none;
+  border-radius: 26px;
+  isolation: isolate;
+  overflow: hidden;
+  color: #f5f5f7;
+  background:
+    radial-gradient(
+      ellipse 64% 88% at 68% 48%,
+      var(--ly-card-glow-strong, rgba(117, 153, 142, 0.28)) 0%,
+      var(--ly-card-glow-soft, rgba(117, 153, 142, 0.08)) 46%,
+      transparent 78%
+    ),
+    linear-gradient(
+      90deg,
+      var(--ly-card-left, rgb(39, 55, 50)) 0%,
+      var(--ly-card-mid, rgb(55, 76, 69)) 36%,
+      var(--ly-card-seam, rgb(83, 112, 103)) 60%,
+      var(--ly-card-base, rgb(117, 153, 142)) 86%
+    );
+  box-shadow:
+    0 18px 48px rgba(0, 0, 0, 0.52),
+    0 1px 0 rgba(255, 255, 255, 0.06);
+  transition:
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 240ms ease,
+    background 320ms ease;
+}
+
+.product-card.product-card-featured:hover {
+  transform: translateY(-4px);
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.62),
+    0 0 36px var(--ly-card-glow-soft, rgba(117, 153, 142, 0.14));
+}
+
+/* Subtle Liquid Glass outer specular rim via masked 1px gradient ring */
+.product-card-featured::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  padding: 1px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(
+    138deg,
+    rgba(255, 255, 255, 0.44) 0%,
+    var(--ly-card-rim, rgba(185, 214, 205, 0.28)) 22%,
+    rgba(255, 255, 255, 0.08) 50%,
+    var(--ly-card-rim-soft, rgba(185, 214, 205, 0.14)) 78%,
+    rgba(255, 255, 255, 0.28) 100%
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  mask-composite: exclude;
+}
+
+/* Delicate inner liquid-glass edge sheen & top meniscus highlight */
+.product-card-featured::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.1) 0%,
+      rgba(255, 255, 255, 0.025) 11%,
+      transparent 28%
+    ),
+    radial-gradient(
+      ellipse 70% 24% at 24% 0%,
+      rgba(255, 255, 255, 0.12) 0%,
+      transparent 70%
+    );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    inset 1px 0 0 rgba(255, 255, 255, 0.11),
+    inset -1px 0 0 rgba(255, 255, 255, 0.12),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.09);
+}
+
+/* Right 0.382 native generator surface: slightly overlaps past 38.2% and feathers seamlessly */
+.product-card-material {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 50%;
+  z-index: 1;
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(0, 0, 0, 0.08) 14%,
+    rgba(0, 0, 0, 0.36) 32%,
+    rgba(0, 0, 0, 0.78) 56%,
+    #000000 80%
+  );
+  mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(0, 0, 0, 0.08) 14%,
+    rgba(0, 0, 0, 0.36) 32%,
+    rgba(0, 0, 0, 0.78) 56%,
+    #000000 80%
+  );
+}
+
+.product-card-material img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* Left 0.618 minimalist editorial area */
+.product-card-content {
+  position: relative;
+  z-index: 2;
+  width: 61.8%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: clamp(20px, 3.8vw, 34px) clamp(22px, 4vw, 36px);
+  min-width: 0;
+}
+
+.product-card-featured .product-card-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.product-card-featured h2 {
+  margin: 0;
+  color: #f5f5f7;
+  font-size: clamp(19px, 2.6vw, 27px);
+  font-weight: 700;
+  line-height: 1.18;
+  letter-spacing: -0.02em;
+}
+
+.product-card-featured p {
+  margin: 0;
+  color: rgba(245, 245, 247, 0.76);
+  font-size: clamp(13px, 1.5vw, 15px);
+  font-weight: 400;
+  line-height: 1.35;
+  letter-spacing: 0.06em;
+}
+
+.product-card-featured .product-card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  margin-top: auto;
+  padding-top: 0;
+}
+
+.product-card-featured .product-card-button {
+  height: clamp(36px, 4.4vw, 42px);
+  padding: 0 clamp(16px, 2.2vw, 22px);
+  border-radius: 999px;
+  background: rgba(245, 245, 247, 0.94);
+  color: #111111;
+  font-size: clamp(12.5px, 1.4vw, 14px);
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 6px 20px rgba(0, 0, 0, 0.24);
+  transition:
+    transform 180ms ease,
+    background-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.product-card-featured .product-card-button:hover {
+  background: #ffffff;
+  transform: translateY(-2px);
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 10px 24px rgba(0, 0, 0, 0.3);
+}
+
+@media (max-width: 760px) {
+  .product-card-featured {
+    width: 100%;
+    border-radius: 22px;
+  }
+
+  .product-card-content {
+    padding: 18px 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .product-card-featured,
+  .product-card-featured .product-card-button {
+    transition: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .product-card-featured {
+    border: 1px solid CanvasText;
+    background: Canvas;
+  }
+
+  .product-card-featured::before,
+  .product-card-featured::after,
+  .product-card-material {
+    display: none;
+  }
+}

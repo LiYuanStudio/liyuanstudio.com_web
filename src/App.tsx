@@ -7,6 +7,7 @@ import { IconGithub } from '@arco-design/web-react/icon';
 import type { BlogPost, NewsUpdate } from './types.js';
 import { getPublicPostPath } from './lib/profile-path.js';
 import { HeroVisual } from './components/HeroVisual.js';
+import { FeaturedProductCard } from './components/FeaturedProductCard.js';
 import { MaskedHeading } from './components/MaskedHeading.js';
 import { SkipLink } from './components/SkipLink.js';
 import './styles.css';
@@ -302,22 +303,7 @@ export function App() {
           aria-label="产品"
         >
           <div className="product-grid">
-            <article className="product-card product-card-large">
-              <div className="product-card-visual product-card-visual-large" aria-hidden="true">
-                <div className="preview-block preview-block-large" />
-              </div>
-              <div className="product-card-body product-card-body-large">
-                <div className="product-card-text">
-                  <h2>Papyrus Desktop</h2>
-                  <p>由简入深</p>
-                </div>
-                <div className="product-card-footer">
-                  <a className="product-card-button" href="/products/papyrusdesktop/">
-                    查看详情 →
-                  </a>
-                </div>
-              </div>
-            </article>
+            <FeaturedProductCard />
           </div>
         </section>
 
