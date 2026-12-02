@@ -79,7 +79,10 @@ export function buildCardSurfaceStyle(material: ProductCardMaterial): CSSPropert
   } as CSSProperties;
 }
 
-const DEFAULT_SURFACE_STYLE = buildCardSurfaceStyle(PAPYRUS_CARD_MATERIAL);
+const PRESET_SURFACE_STYLES = new Map<string, CSSProperties>([
+  [PAPYRUS_CARD_MATERIAL.id, buildCardSurfaceStyle(PAPYRUS_CARD_MATERIAL)],
+  [RATINGS_CARD_MATERIAL.id, buildCardSurfaceStyle(RATINGS_CARD_MATERIAL)],
+]);
 
 export interface FeaturedProductCardProps {
   title?: string;
@@ -100,9 +103,7 @@ export function FeaturedProductCard({
   className,
   style: styleProp,
 }: FeaturedProductCardProps) {
-  const baseStyle = material === PAPYRUS_CARD_MATERIAL
-    ? DEFAULT_SURFACE_STYLE
-    : buildCardSurfaceStyle(material);
+  const baseStyle = PRESET_SURFACE_STYLES.get(material.id) ?? buildCardSurfaceStyle(material);
   const style = styleProp ? { ...baseStyle, ...styleProp } : baseStyle;
 
   return (

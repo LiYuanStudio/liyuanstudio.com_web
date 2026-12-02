@@ -44,8 +44,9 @@ export interface ShowcaseTransitionState {
   firstOpacity: number;
   firstTranslateY: number;
   firstScale: number;
+  firstBrightness: number;
   secondOpacity: number;
-  secondTranslateY: number;
+  secondTranslateYPct: number;
   secondScale: number;
 }
 
@@ -58,28 +59,65 @@ function easeInOutCubic(x: number): number {
 }
 
 /**
- * Maps section scroll progress in [0, 1] into a smooth sticky handoff:
- * [0, 0.22] holds Ratings, [0.22, 0.72] cross-reveals Papyrus Desktop, [0.72, 1] holds Papyrus.
- * 将区块滚动进度映射为平滑交替参数：前段定格大盘、中段随滚上收并浮现 Papyrus、后段定格 Papyrus。
+ * Physical deck slide-over curve: Card 2 stays permanently on z-index 2 (never flips z-index)
+ * and glides up 108% -> 0% over Card 1 while Card 1 visibly scales back and dims underneath.
+ * 物理层叠推入曲线：Papyrus 恒定位于上层（杜绝中点 z-index 翻转闪现），从下方大行程上滑覆盖退隐的大盘。
  */
 export function computeShowcaseTransition(progress: number): ShowcaseTransitionState {
-  const raw = clamp01((progress - 0.22) / 0.5);
+  const raw = clamp01((progress - 0.12) / 0.72);
   const blend = easeInOutCubic(raw);
+  const secondOpacity = blend <= 0.002 ? 0 : clamp01(blend / 0.16);
+  const firstOpacity = blend >= 0.998 ? 0 : 1 - blend * 0.86;
+
   return {
     blend,
     activeIndex: blend < 0.5 ? 0 : 1,
-    firstOpacity: Number((1 - blend).toFixed(4)),
-    firstTranslateY: Number((-36 * blend).toFixed(2)),
-    firstScale: Number((1 - 0.055 * blend).toFixed(4)),
-    secondOpacity: Number(blend.toFixed(4)),
-    secondTranslateY: Number((64 * (1 - blend)).toFixed(2)),
-    secondScale: Number((0.945 + 0.055 * blend).toFixed(4)),
+    firstOpacity: Number(firstOpacity.toFixed(4)),
+    firstTranslateY: Number((-48 * blend).toFixed(2)),
+    firstScale: Number((1 - 0.12 * blend).toFixed(4)),
+    firstBrightness: Number((1 - 0.55 * blend).toFixed(3)),
+    secondOpacity: Number(secondOpacity.toFixed(4)),
+    secondTranslateYPct: Number((108 * (1 - blend)).toFixed(2)),
+    secondScale: Number((0.96 + 0.04 * blend).toFixed(4)),
   };
 }
 
 export function ProductShowcase() {
   const trackRef = useRef<HTMLDivElement>(null);
-  const [progress, setProgress] = useState(0);
+  const firstSlotRef = useRef<HTMLDivElement>(null);
+  const secondSlotRef = useRef<HTMLDivElement>(null);
+  const progressBarRef = useRef<HTMLSpanElement>(null);
+  const activeIndexRef = useRef<0 | 1>(0);
+  const [activeIndex, setActiveIndex] = useState<0 | 1>(0);
+
+  // Apply continuous scroll transforms directly to DOM nodes to avoid per-pixel React re-render jitter.
+  // 连续滚动变换直接写入 DOM 节点，避免逐像素 React 重渲染引发的闪现与掉帧。
+  const applyProgress = useCallback((progress: number) => {
+    const state = computeShowcaseTransition(progress);
+
+    const first = firstSlotRef.current;
+    if (first) {
+      first.style.opacity = String(state.firstOpacity);
+      first.style.transform = `translate3d(0, ${state.firstTranslateY}px, 0) scale(${state.firstScale})`;
+      first.style.filter = state.firstBrightness < 0.995 ? `brightness(${state.firstBrightness})` : 'none';
+    }
+
+    const second = secondSlotRef.current;
+    if (second) {
+      second.style.opacity = String(state.secondOpacity);
+      second.style.transform = `translate3d(0, ${state.secondTranslateYPct}%, 0) scale(${state.secondScale})`;
+    }
+
+    const fill = progressBarRef.current;
+    if (fill) {
+      fill.style.transform = `scaleX(${state.blend})`;
+    }
+
+    if (activeIndexRef.current !== state.activeIndex) {
+      activeIndexRef.current = state.activeIndex;
+      setActiveIndex(state.activeIndex);
+    }
+  }, []);
 
   useEffect(() => {
     const track = trackRef.current;
@@ -92,11 +130,10 @@ export function ProductShowcase() {
       const rect = track.getBoundingClientRect();
       const scrollSpan = rect.height - window.innerHeight;
       if (scrollSpan <= 1) {
-        setProgress(0);
+        applyProgress(0);
         return;
       }
-      const next = clamp01(-rect.top / scrollSpan);
-      setProgress((prev) => (Math.abs(prev - next) < 0.0015 ? prev : next));
+      applyProgress(clamp01(-rect.top / scrollSpan));
     };
 
     const scheduleMeasure = () => {
@@ -112,42 +149,40 @@ export function ProductShowcase() {
       window.removeEventListener('scroll', scheduleMeasure);
       window.removeEventListener('resize', scheduleMeasure);
     };
-  }, []);
+  }, [applyProgress]);
 
   const jumpToIndex = useCallback((index: 0 | 1) => {
-    const targetProgress = index === 0 ? 0.05 : 0.92;
-    setProgress(targetProgress);
-
+    const targetProgress = index === 0 ? 0.04 : 0.94;
     const track = trackRef.current;
-    if (!track) return;
-    const rect = track.getBoundingClientRect();
-    const scrollSpan = rect.height - window.innerHeight;
-    if (scrollSpan <= 1) return;
+    const rect = track?.getBoundingClientRect();
+    const scrollSpan = rect ? rect.height - window.innerHeight : 0;
 
-    const targetTop = window.scrollY + rect.top + scrollSpan * targetProgress;
-    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    window.scrollTo?.({
-      top: Math.max(0, targetTop),
-      behavior: reduceMotion ? 'auto' : 'smooth',
-    });
-  }, []);
+    if (track && rect && scrollSpan > 1 && typeof window.scrollTo === 'function') {
+      const targetTop = window.scrollY + rect.top + scrollSpan * targetProgress;
+      const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      // Let native scroll drive applyProgress continuously; never pre-snap state before scroll moves.
+      // 由浏览器平滑滚动驱动过渡，避免提前硬切状态造成下一帧闪回。
+      window.scrollTo({
+        top: Math.max(0, targetTop),
+        behavior: reduceMotion ? 'auto' : 'smooth',
+      });
+      return;
+    }
 
-  const state = computeShowcaseTransition(progress);
+    applyProgress(targetProgress);
+  }, [applyProgress]);
+
   const [ratingsItem, papyrusItem] = SHOWCASE_PRODUCTS;
 
   return (
-    <div ref={trackRef} className="product-showcase" data-active-index={state.activeIndex}>
+    <div ref={trackRef} className="product-showcase" data-active-index={activeIndex}>
       <div className="product-showcase-sticky">
         <div className="product-showcase-stage">
           <div
-            className={`product-showcase-slot${state.activeIndex === 0 ? ' is-active' : ' is-inactive'}`}
-            style={{
-              opacity: state.firstOpacity,
-              transform: `translate3d(0, ${state.firstTranslateY}px, 0) scale(${state.firstScale})`,
-              zIndex: state.activeIndex === 0 ? 2 : 1,
-            }}
+            ref={firstSlotRef}
+            className={`product-showcase-slot product-showcase-slot-base${activeIndex === 0 ? ' is-active' : ' is-inactive'}`}
             onFocusCapture={() => {
-              if (state.activeIndex !== 0) jumpToIndex(0);
+              if (activeIndexRef.current !== 0) jumpToIndex(0);
             }}
           >
             <FeaturedProductCard
@@ -160,14 +195,10 @@ export function ProductShowcase() {
           </div>
 
           <div
-            className={`product-showcase-slot${state.activeIndex === 1 ? ' is-active' : ' is-inactive'}`}
-            style={{
-              opacity: state.secondOpacity,
-              transform: `translate3d(0, ${state.secondTranslateY}px, 0) scale(${state.secondScale})`,
-              zIndex: state.activeIndex === 1 ? 2 : 1,
-            }}
+            ref={secondSlotRef}
+            className={`product-showcase-slot product-showcase-slot-overlay${activeIndex === 1 ? ' is-active' : ' is-inactive'}`}
             onFocusCapture={() => {
-              if (state.activeIndex !== 1) jumpToIndex(1);
+              if (activeIndexRef.current !== 1) jumpToIndex(1);
             }}
           >
             <FeaturedProductCard
@@ -181,22 +212,29 @@ export function ProductShowcase() {
         </div>
 
         <div className="product-showcase-rail" role="group" aria-label="切换展示产品">
-          {SHOWCASE_PRODUCTS.map((item, idx) => {
-            const index = idx as 0 | 1;
-            const isActive = state.activeIndex === index;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                className={`product-showcase-step${isActive ? ' is-active' : ''}`}
-                aria-pressed={isActive}
-                onClick={() => jumpToIndex(index)}
-              >
-                <span className="product-showcase-dot" aria-hidden="true" />
-                <span>{item.shortLabel}</span>
-              </button>
-            );
-          })}
+          <button
+            type="button"
+            className={`product-showcase-step${activeIndex === 0 ? ' is-active' : ''}`}
+            aria-pressed={activeIndex === 0}
+            onClick={() => jumpToIndex(0)}
+          >
+            <span className="product-showcase-dot" aria-hidden="true" />
+            <span>{ratingsItem.shortLabel}</span>
+          </button>
+
+          <span className="product-showcase-track" aria-hidden="true">
+            <span ref={progressBarRef} className="product-showcase-track-fill" />
+          </span>
+
+          <button
+            type="button"
+            className={`product-showcase-step${activeIndex === 1 ? ' is-active' : ''}`}
+            aria-pressed={activeIndex === 1}
+            onClick={() => jumpToIndex(1)}
+          >
+            <span className="product-showcase-dot" aria-hidden="true" />
+            <span>{papyrusItem.shortLabel}</span>
+          </button>
         </div>
       </div>
     </div>

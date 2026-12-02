@@ -1,11 +1,11 @@
-/* Scroll-driven sticky showcase: AI Ratings card reveals first, then smoothly hands off
- * to Papyrus Desktop as the user scrolls down.
- * 吸顶滚动显现舞台：先呈现 AI 订阅信用大盘，下滑后大盘上收隐退、Papyrus Desktop 浮现定格。 */
+/* Scroll-driven sticky deck reveal: AI Ratings card sits at center while Papyrus Desktop
+ * physically slides up over it from below (constant z-index layering prevents midpoint flicker).
+ * 吸顶层叠滚动显现：信用大盘先居中定格，继续下滑时 Papyrus Desktop 从下方大行程上滑盖入，恒定层级零闪现。 */
 
 .product-showcase {
   position: relative;
   width: 100%;
-  min-height: 215vh;
+  min-height: 235vh;
 }
 
 .product-showcase-sticky {
@@ -16,13 +16,15 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 24px;
-  padding: 68px 0 32px;
+  gap: 20px;
+  padding: 72px 0 24px;
+  overflow: hidden;
 }
 
 .product-showcase-stage {
+  position: relative;
   display: grid;
-  width: min(760px, 100%);
+  width: min(1040px, 100%, calc((100vh - 168px) * 4 / 3));
   place-items: center;
 }
 
@@ -32,6 +34,20 @@
   display: flex;
   justify-content: center;
   will-change: transform, opacity;
+  backface-visibility: hidden;
+}
+
+/* Constant stacking order prevents midpoint z-index swap flashes */
+.product-showcase-slot-base {
+  z-index: 1;
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+.product-showcase-slot-overlay {
+  z-index: 2;
+  opacity: 0;
+  transform: translate3d(0, 108%, 0) scale(0.96);
 }
 
 .product-showcase-slot.is-inactive {
@@ -39,6 +55,8 @@
 }
 
 .product-showcase-rail {
+  position: relative;
+  z-index: 3;
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -48,6 +66,26 @@
   border: 1px solid rgba(255, 255, 255, 0.1);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
+}
+
+.product-showcase-track {
+  position: relative;
+  display: block;
+  width: 44px;
+  height: 2px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  overflow: hidden;
+}
+
+.product-showcase-track-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #f5f5f7;
+  transform: scaleX(0);
+  transform-origin: left center;
+  will-change: transform;
 }
 
 .product-showcase-step {
@@ -96,7 +134,7 @@
   transform: scale(1.15);
 }
 
-/* Mobile & reduced-motion: stack both cards naturally in order (Ratings -> Papyrus) without sticky trap */
+/* Mobile & reduced-motion: stack both cards naturally in order (Ratings -> Papyrus) */
 @media (max-width: 760px), (prefers-reduced-motion: reduce) {
   .product-showcase {
     min-height: auto;
@@ -106,6 +144,7 @@
     position: static;
     height: auto;
     padding: 0;
+    overflow: visible;
   }
 
   .product-showcase-stage {
@@ -118,6 +157,8 @@
   .product-showcase-slot {
     opacity: 1 !important;
     transform: none !important;
+    filter: none !important;
+    visibility: visible !important;
     pointer-events: auto !important;
   }
 

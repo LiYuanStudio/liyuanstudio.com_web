@@ -27,26 +27,26 @@ describe('ProductShowcase', () => {
     );
   });
 
-  it('computes smooth scroll-driven handoff from AI Ratings to Papyrus Desktop', () => {
+  it('computes physical slide-over handoff from AI Ratings to Papyrus Desktop', () => {
     const start = computeShowcaseTransition(0);
     expect(start.activeIndex).toBe(0);
     expect(start.firstOpacity).toBe(1);
     expect(start.secondOpacity).toBe(0);
+    expect(start.secondTranslateYPct).toBe(108);
 
-    const holdStart = computeShowcaseTransition(0.2);
-    expect(holdStart.activeIndex).toBe(0);
-    expect(holdStart.firstOpacity).toBe(1);
-
-    const mid = computeShowcaseTransition(0.47);
+    const mid = computeShowcaseTransition(0.48);
     expect(mid.blend).toBeCloseTo(0.5, 2);
-    expect(mid.firstOpacity).toBeCloseTo(0.5, 2);
-    expect(mid.secondOpacity).toBeCloseTo(0.5, 2);
+    expect(mid.secondOpacity).toBe(1);
+    expect(mid.secondTranslateYPct).toBeCloseTo(54, 0);
+    expect(mid.firstScale).toBeLessThan(0.96);
+    expect(mid.firstBrightness).toBeLessThan(0.8);
 
-    const end = computeShowcaseTransition(0.85);
+    const end = computeShowcaseTransition(0.9);
     expect(end.activeIndex).toBe(1);
     expect(end.firstOpacity).toBe(0);
     expect(end.secondOpacity).toBe(1);
-    expect(end.secondTranslateY).toBe(0);
+    expect(end.secondTranslateYPct).toBe(0);
+    expect(end.secondScale).toBe(1);
   });
 
   it('allows switching active card via the step buttons', async () => {
