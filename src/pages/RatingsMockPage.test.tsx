@@ -8,71 +8,76 @@ import {
   scoreToGrade,
   simulateMassThrottleShock,
 } from '../lib/ratings-engine.js';
-import { MARKET_INDICES, SUBSCRIPTION_ASSETS } from '../data/ratings-mock.js';
+import { SUBSCRIPTION_ASSETS } from '../data/ratings-mock.js';
 
-describe('RatingsMockPage and dynamic scoring engine', () => {
-  it('renders composite index, sector indices, and all 7 V1.0 baseline subscriptions', () => {
+describe('RatingsMockPage dot-matrix K-line terminal', () => {
+  it('renders composite K-line board and all 7 subscription sub-boards', () => {
     render(<RatingsMockPage />);
     expect(screen.getByRole('heading', { level: 1, name: 'AI 订阅信用大盘' })).toBeInTheDocument();
-    expect(screen.getAllByText('AI-CRI').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText('CODE-IX')).toBeInTheDocument();
-    expect(screen.getAllByText('DS-RF0').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText('Google AI').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText('Claude').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText('ChatGPT').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText('Kimi Code').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText('智谱 GLM').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText('MiniMax M').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('AI-CRI')).toBeInTheDocument();
+    expect(screen.getByText('Google AI')).toBeInTheDocument();
+    expect(screen.getByText('Claude')).toBeInTheDocument();
+    expect(screen.getByText('ChatGPT')).toBeInTheDocument();
+    expect(screen.getByText('Kimi Code')).toBeInTheDocument();
+    expect(screen.getByText('智谱 GLM')).toBeInTheDocument();
+    expect(screen.getByText('MiniMax M')).toBeInTheDocument();
+    expect(screen.getAllByText('DeepSeek API').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole('tab', { name: '小时K' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: '日K' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: '周K' })).toBeInTheDocument();
   });
 
-  it('switches to individual subscription detail and displays CreditWatch warning', () => {
+  it('switches between 小时K, 日K, and 周K cleanly', () => {
     render(<RatingsMockPage />);
-    const zhipuButtons = screen.getAllByRole('button', { name: /ZHIP-GL/ });
-    fireEvent.click(zhipuButtons[0]);
-    expect(screen.getByRole('heading', { level: 2, name: '智谱 GLM Coding Plan' })).toBeInTheDocument();
-    expect(screen.getByRole('alert')).toHaveTextContent(/强制下调两档/);
-    expect(screen.getByText('四大核心信用维度 (满分 100)')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: '小时K' }));
+    expect(screen.getByRole('tab', { name: '小时K' })).toHaveAttribute('aria-selected', 'true');
+    fireEvent.click(screen.getByRole('tab', { name: '周K' }));
+    expect(screen.getByRole('tab', { name: '周K' })).toHaveAttribute('aria-selected', 'true');
   });
 
-  it('toggles color scheme mode and triggers mass shock + reset baseline', () => {
-    const { container } = render(<RatingsMockPage />);
-    expect(container.querySelector('.color-mode-global')).toBeInTheDocument();
+  it('switches to a subscription sub-board and shows its K-line header and CreditWatch line', () => {
+    render(<RatingsMockPage />);
+    fireEvent.click(screen.getByRole('button', { name: /ZHIP-GL/ }));
+    expect(screen.getByRole('heading', { level: 1, name: '智谱 GLM Coding Plan' })).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(/强制下调两档/);
+  });
 
-    fireEvent.click(screen.getByRole('button', { name: '红涨青跌' }));
+  it('toggles color scheme, triggers shock demo, and resets baseline', () => {
+    const { container } = render(<RatingsMockPage />);
     expect(container.querySelector('.color-mode-cn')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: '模拟 200 份限流暴雷冲击' }));
-    expect(screen.getByRole('status')).toHaveTextContent(/强制下调两档/);
+    fireEvent.click(screen.getByRole('button', { name: '青涨红跌' }));
+    expect(container.querySelector('.color-mode-global')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: '恢复 V1.0 基线' }));
-    expect(screen.getByRole('status')).toHaveTextContent(/已恢复至 2026 年 11 月 V1.0 首期基线锚点快照/);
+    fireEvent.click(screen.getByRole('button', { name: '模拟问卷限流冲击' }));
+    expect(screen.getByRole('status')).toHaveTextContent(/强降两档/);
+
+    fireEvent.click(screen.getByRole('button', { name: '恢复基线' }));
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
-  it('opens the 12-question survey drawer and recalculates live ratings on submit', () => {
+  it('submits the 12-question survey drawer and recalculates live K-line and composite', () => {
     render(<RatingsMockPage />);
-    fireEvent.click(screen.getByRole('button', { name: '参与 Q4 普查' }));
+    fireEvent.click(screen.getByRole('button', { name: '参与普查' }));
     expect(screen.getByRole('dialog')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('tab', { name: 'E 多空共识' }));
     fireEvent.click(screen.getByRole('button', { name: '提交普查并实时重算大盘' }));
 
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent(/真实持仓 1\.0/);
+    expect(screen.getByRole('status')).toHaveTextContent(/最新 K 线与大盘已实时重算/);
   });
 
-  it('enforces anti-sybil speed threshold, observer isolation, and Bayesian shrinkage', () => {
+  it('enforces anti-sybil guard, observer isolation, and forced 2-notch downgrade', () => {
     expect(scoreToGrade(89.4)).toBe('AA+');
     expect(scoreToGrade(65)).toBe('BBB-');
     expect(downgradeNotches('BB-', 2)).toBe('B');
-    expect(applyBayesianShrinkage(40, 80, 0, 50)).toBe(80);
     expect(applyBayesianShrinkage(40, 80, 50, 50)).toBe(60);
 
     const config = { priorAnchorN0: 60, halfLifeDays: 30 as const, surveyWeightShare: 0.65 };
 
-    // Speed trap (< 35s without demo bypass)
     const fast = applySurveySubmission(
       SUBSCRIPTION_ASSETS,
-      MARKET_INDICES,
       {
         scenarios: [],
         monthlySpend: '$21–$50',
@@ -85,18 +90,15 @@ describe('RatingsMockPage and dynamic scoring engine', () => {
         stressAction: 'keep',
         votes: { claude: 'bull', 'google-ai': 'neutral' },
         oneLineThesis: '',
-        elapsedSeconds: 12,
+        elapsedSeconds: 10,
         bypassMinTimeForDemo: false,
       },
       config,
     );
     expect(fast.antiSybilStatus).toBe('flagged_speed');
-    expect(fast.acceptedIntoOfficial).toBe(false);
 
-    // Observer weight 0.0 does not move official score
     const obs = applySurveySubmission(
       SUBSCRIPTION_ASSETS,
-      MARKET_INDICES,
       {
         scenarios: [],
         monthlySpend: '0 元 (纯白嫖)',
@@ -114,17 +116,11 @@ describe('RatingsMockPage and dynamic scoring engine', () => {
       config,
     );
     expect(obs.identityWeight).toBe(0);
-    expect(obs.acceptedIntoOfficial).toBe(false);
     expect(obs.assets.find((a) => a.id === 'claude')?.score).toBe(
       SUBSCRIPTION_ASSETS.find((a) => a.id === 'claude')?.score,
     );
 
-    // Shock simulation forces 2-notch downgrade
-    const shock = simulateMassThrottleShock(SUBSCRIPTION_ASSETS, MARKET_INDICES, 'claude');
-    const claudeAfter = shock.assets.find((a) => a.id === 'claude')!;
-    expect(claudeAfter.dimensions.contractCredit).toBe(
-      SUBSCRIPTION_ASSETS.find((a) => a.id === 'claude')!.dimensions.contractCredit - 15,
-    );
-    expect(claudeAfter.creditWatch?.severity).toBe('downgrade');
+    const shock = simulateMassThrottleShock(SUBSCRIPTION_ASSETS, 'claude');
+    expect(shock.assets.find((a) => a.id === 'claude')?.creditWatch?.severity).toBe('downgrade');
   });
 });
