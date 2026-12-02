@@ -11,6 +11,7 @@ const RESERVED_PROFILE_SEGMENTS = new Set([
   'png',
   'products',
   'profile',
+  'ratings',
   'register',
   'release',
   'reset-password',

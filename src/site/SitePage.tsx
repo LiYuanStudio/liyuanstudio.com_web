@@ -1,6 +1,7 @@
 import { App } from '../App.js';
 import { ProductsPage } from '../pages/ProductsPage.js';
 import { PapyrusDesktopPage } from '../pages/PapyrusDesktopPage.js';
+import { RatingsMockPage } from '../pages/RatingsMockPage.js';
 import { ReleasePage } from '../pages/ReleasePage.js';
 import { NewsMarkdown } from '../pages/NewsDetailPage.js';
 import { CollageCard, CollageGrid, ContentHubLayout, ContentHubNav } from '../components/ContentHub.js';
@@ -22,6 +23,7 @@ function PublicPage({ content, pathname }: StaticSiteState) {
   if (pathname === '/') return <App />;
   if (pathname === '/products/') return <><SkipLink /><ProductsPage /></>;
   if (pathname === '/products/papyrusdesktop/') return <><SkipLink /><PapyrusDesktopPage /></>;
+  if (pathname === '/ratings/') return <><SkipLink /><RatingsMockPage /></>;
   if (pathname.startsWith('/release/')) return <><SkipLink /><ReleasePage /></>;
   if (pathname === '/blog/') {
     return <><SkipLink /><ContentHubLayout current="blog" title="博客" description="产品迭代、技术探索与创作记录。">
