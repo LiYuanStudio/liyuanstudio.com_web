@@ -40,7 +40,12 @@ function staticSiteDevMiddleware(): Plugin {
         const matched = pages.find((p) => p.pathname === normalizedPath)
           ?? pages.find((p) => p.pathname === '/404.html')!;
 
-        const rawHtml = readFileSync(templatePath, 'utf8');
+        // Rewrite relative static-site template entry to repo-root URL for Vite dev server.
+        // 将模板中的相对入口路径改写为仓库根绝对路径，避免子路由或根目录解析不到 client.tsx。
+        const rawHtml = readFileSync(templatePath, 'utf8').replace(
+          'src="../src/site/client.tsx"',
+          'src="/src/site/client.tsx"',
+        );
         const transformed = await server.transformIndexHtml(req.url, rawHtml);
         const json = JSON.stringify(matched.state).replace(/</g, '\\u003c');
         const html = transformed
@@ -57,11 +62,10 @@ function staticSiteDevMiddleware(): Plugin {
 }
 
 export default defineConfig({
-  root: 'static-site',
-  publicDir: '../public',
+  publicDir: 'public',
   plugins: [react(), staticSiteDevMiddleware()],
   build: {
-    outDir: '../dist',
+    outDir: 'dist',
     emptyOutDir: true,
   },
   ssr: { noExternal: ['@arco-design/web-react'] },
