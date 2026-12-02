@@ -1,6 +1,6 @@
-/* Full-bleed asymmetric showcase: large 4:3 card anchored cleanly on the left,
- * paired with a full-height vertical precision vernier ruler on the right.
- * 宽幅非对称舞台：左侧大尺寸 4:3 产品卡 + 右侧等高精密直尺刻度，充分利用桌面宽屏空间。 */
+/* Balanced showcase: large 4:3 card framed comfortably just left of center,
+ * accompanied solely by a pure vertical precision ruler scale on its right.
+ * 均衡宽幅舞台：大尺寸 4:3 卡片舒适偏左居中，右侧仅保留纯净垂直精密直尺刻度。 */
 
 .product-showcase {
   position: relative;
@@ -16,23 +16,22 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 76px clamp(24px, 3.6vw, 56px) 28px;
+  padding: 76px clamp(48px, 6vw, 112px) 28px;
   overflow: hidden;
 }
 
 .product-showcase-layout {
-  display: grid;
-  width: min(1480px, 100%);
-  grid-template-columns: minmax(0, 1fr) clamp(220px, 21vw, 300px);
+  display: flex;
   align-items: stretch;
-  justify-items: start;
-  gap: clamp(28px, 4.2vw, 68px);
+  justify-content: center;
+  width: 100%;
+  gap: clamp(28px, 3.6vw, 52px);
 }
 
 .product-showcase-stage {
   position: relative;
   display: grid;
-  width: min(1080px, 100%, calc((100vh - 116px) * 4 / 3));
+  width: min(1020px, calc(100% - 80px), calc((100vh - 116px) * 4 / 3));
   place-items: center;
 }
 
@@ -40,7 +39,7 @@
   grid-area: 1 / 1;
   width: 100%;
   display: flex;
-  justify-content: flex-start;
+  justify-content: center;
   will-change: transform, opacity;
   backface-visibility: hidden;
 }
@@ -62,53 +61,18 @@
   pointer-events: none;
 }
 
-/* ================= Right-Side Vertical Precision Ruler ================= */
+/* ================= Right-Side Pure Vertical Ruler Scale ================= */
 .product-ruler {
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  padding: 12px 0;
-  text-align: left;
-  user-select: none;
-}
-
-.product-ruler-header {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  padding-bottom: 14px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.product-ruler-kicker {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.16em;
-  color: rgba(245, 245, 247, 0.44);
-}
-
-.product-ruler-readout {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 14px;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.06em;
-  color: #f5f5f7;
-}
-
-.product-ruler-body {
   position: relative;
-  flex: 1;
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr);
-  gap: 18px;
-  margin: 22px 0;
-  min-height: 0;
+  width: 44px;
+  flex: 0 0 44px;
+  padding: 18px 0;
+  user-select: none;
 }
 
 .product-ruler-scale {
   position: relative;
+  width: 100%;
   height: 100%;
 }
 
@@ -149,7 +113,7 @@
   height: 1px;
   border-radius: 1px;
   background: #f5f5f7;
-  opacity: calc(0.16 + var(--tick-prox) * 0.68);
+  opacity: calc(0.18 + var(--tick-prox) * 0.68);
   transform-origin: left center;
   transform: scaleX(calc(1 + var(--tick-prox) * 0.42));
 }
@@ -160,12 +124,12 @@
 
 .product-ruler-tick.is-medium {
   width: 19px;
-  opacity: calc(0.28 + var(--tick-prox) * 0.62);
+  opacity: calc(0.3 + var(--tick-prox) * 0.6);
 }
 
 .product-ruler-tick.is-major {
-  width: 29px;
-  opacity: calc(0.46 + var(--tick-prox) * 0.54);
+  width: 30px;
+  opacity: calc(0.48 + var(--tick-prox) * 0.52);
 }
 
 .product-ruler-needle {
@@ -185,7 +149,7 @@
   border-radius: 1.5px;
   background: #f5f5f7;
   transform: rotate(45deg);
-  box-shadow: 0 0 10px rgba(245, 245, 247, 0.65);
+  box-shadow: 0 0 10px rgba(245, 245, 247, 0.68);
   flex-shrink: 0;
 }
 
@@ -197,98 +161,26 @@
   background: linear-gradient(90deg, #f5f5f7 0%, rgba(245, 245, 247, 0.25) 100%);
 }
 
-.product-ruler-stations {
+/* Invisible upper/lower click targets over the ruler so users can still click to jump */
+.product-ruler-hitarea {
+  position: absolute;
+  inset: 12px -6px;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  align-items: stretch;
-  padding: 2px 0;
 }
 
-.product-ruler-station {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 5px;
-  padding: 12px 14px;
-  border: 1px solid transparent;
-  border-radius: 14px;
+.product-ruler-zone {
+  flex: 1;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
   background: transparent;
-  color: rgba(245, 245, 247, 0.62);
-  text-align: left;
   cursor: pointer;
-  transition:
-    color 200ms ease,
-    background-color 200ms ease,
-    border-color 200ms ease;
 }
 
-.product-ruler-station:hover {
-  color: rgba(245, 245, 247, 0.84);
-  background: rgba(255, 255, 255, 0.03);
-}
-
-.product-ruler-station.is-active {
-  color: #f5f5f7;
-  background: rgba(255, 255, 255, 0.05);
-  border-color: rgba(255, 255, 255, 0.12);
-}
-
-.product-ruler-station:focus-visible {
+.product-ruler-zone:focus-visible {
   outline: 2px solid #8cc7ff;
   outline-offset: 2px;
-}
-
-.product-ruler-code {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-}
-
-.product-ruler-swatch {
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  opacity: 0.55;
-  transition: opacity 200ms ease, transform 200ms ease;
-}
-
-.product-ruler-station.is-active .product-ruler-swatch {
-  opacity: 1;
-  transform: scale(1.2);
-}
-
-.product-ruler-label {
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.25;
-  letter-spacing: -0.01em;
-}
-
-.product-ruler-sub {
-  font-size: 12px;
-  line-height: 1.4;
-  color: rgba(245, 245, 247, 0.44);
-}
-
-.product-ruler-station.is-active .product-ruler-sub {
-  color: rgba(245, 245, 247, 0.68);
-}
-
-.product-ruler-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding-top: 14px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 11px;
-  letter-spacing: 0.1em;
-  color: rgba(245, 245, 247, 0.42);
 }
 
 /* Tablet / mobile & reduced-motion: stack both cards cleanly without sticky lock */
@@ -307,7 +199,7 @@
   }
 
   .product-showcase-layout {
-    grid-template-columns: 1fr;
+    flex-direction: column;
     gap: 0;
   }
 
@@ -319,7 +211,6 @@
   }
 
   .product-showcase-slot {
-    justify-content: center;
     opacity: 1 !important;
     transform: none !important;
     filter: none !important;

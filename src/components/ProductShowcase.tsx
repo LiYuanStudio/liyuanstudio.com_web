@@ -107,7 +107,6 @@ export function ProductShowcase() {
   const secondSlotRef = useRef<HTMLDivElement>(null);
   const rulerFillRef = useRef<HTMLSpanElement>(null);
   const rulerNeedleRef = useRef<HTMLDivElement>(null);
-  const rulerReadoutRef = useRef<HTMLSpanElement>(null);
   const tickRefs = useRef<Array<HTMLSpanElement | null>>([]);
   const activeIndexRef = useRef<0 | 1>(0);
   const [activeIndex, setActiveIndex] = useState<0 | 1>(0);
@@ -138,11 +137,6 @@ export function ProductShowcase() {
     const needle = rulerNeedleRef.current;
     if (needle) {
       needle.style.top = `${(state.blend * 100).toFixed(2)}%`;
-    }
-
-    const readout = rulerReadoutRef.current;
-    if (readout) {
-      readout.textContent = state.rulerReadout;
     }
 
     // Subtle optical magnification on ruler ticks near the live vernier needle.
@@ -252,66 +246,45 @@ export function ProductShowcase() {
             </div>
           </div>
 
-          {/* Right-side vertical precision ruler scale synced to scroll progress */}
+          {/* Right-side pure vertical ruler scale synced to scroll progress */}
           <aside className="product-ruler" aria-label="产品切换刻度尺">
-            <div className="product-ruler-header" aria-hidden="true">
-              <span className="product-ruler-kicker">INDEX</span>
-              <span ref={rulerReadoutRef} className="product-ruler-readout">01.00</span>
-            </div>
+            <div className="product-ruler-scale" aria-hidden="true">
+              <span className="product-ruler-spine" />
+              <span ref={rulerFillRef} className="product-ruler-fill" />
 
-            <div className="product-ruler-body">
-              <div className="product-ruler-scale" aria-hidden="true">
-                <span className="product-ruler-spine" />
-                <span ref={rulerFillRef} className="product-ruler-fill" />
-
-                <div className="product-ruler-ticks">
-                  {RULER_TICKS.map((tick, i) => (
-                    <span
-                      key={tick.idx}
-                      ref={(node) => {
-                        tickRefs.current[i] = node;
-                      }}
-                      className={`product-ruler-tick is-${tick.kind}`}
-                    />
-                  ))}
-                </div>
-
-                <div ref={rulerNeedleRef} className="product-ruler-needle">
-                  <span className="product-ruler-needle-tip" />
-                  <span className="product-ruler-needle-bar" />
-                </div>
+              <div className="product-ruler-ticks">
+                {RULER_TICKS.map((tick, i) => (
+                  <span
+                    key={tick.idx}
+                    ref={(node) => {
+                      tickRefs.current[i] = node;
+                    }}
+                    className={`product-ruler-tick is-${tick.kind}`}
+                  />
+                ))}
               </div>
 
-              <div className="product-ruler-stations" role="group" aria-label="切换展示产品">
-                {SHOWCASE_PRODUCTS.map((item, idx) => {
-                  const index = idx as 0 | 1;
-                  const isActive = activeIndex === index;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className={`product-ruler-station${isActive ? ' is-active' : ''}`}
-                      aria-pressed={isActive}
-                      onClick={() => jumpToIndex(index)}
-                    >
-                      <span className="product-ruler-code" aria-hidden="true">
-                        <span
-                          className="product-ruler-swatch"
-                          style={{ background: item.accentHex }}
-                        />
-                        {item.indexCode}
-                      </span>
-                      <span className="product-ruler-label">{item.shortLabel}</span>
-                      <span className="product-ruler-sub" aria-hidden="true">{item.tagline}</span>
-                    </button>
-                  );
-                })}
+              <div ref={rulerNeedleRef} className="product-ruler-needle">
+                <span className="product-ruler-needle-tip" />
+                <span className="product-ruler-needle-bar" />
               </div>
             </div>
 
-            <div className="product-ruler-footer" aria-hidden="true">
-              <span>SCROLL TO REVEAL</span>
-              <span>01 — 02</span>
+            <div className="product-ruler-hitarea" role="group" aria-label="切换展示产品">
+              {SHOWCASE_PRODUCTS.map((item, idx) => {
+                const index = idx as 0 | 1;
+                const isActive = activeIndex === index;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className="product-ruler-zone"
+                    aria-label={item.shortLabel}
+                    aria-pressed={isActive}
+                    onClick={() => jumpToIndex(index)}
+                  />
+                );
+              })}
             </div>
           </aside>
         </div>
