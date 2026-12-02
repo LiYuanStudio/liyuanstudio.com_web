@@ -7,7 +7,7 @@ import { IconGithub } from '@arco-design/web-react/icon';
 import type { BlogPost, NewsUpdate } from './types.js';
 import { getPublicPostPath } from './lib/profile-path.js';
 import { HeroVisual } from './components/HeroVisual.js';
-import { FeaturedProductCard } from './components/FeaturedProductCard.js';
+import { ProductShowcase } from './components/ProductShowcase.js';
 import { MaskedHeading } from './components/MaskedHeading.js';
 import { SkipLink } from './components/SkipLink.js';
 import './styles.css';
@@ -302,9 +302,7 @@ export function App() {
           id="products"
           aria-label="产品"
         >
-          <div className="product-grid">
-            <FeaturedProductCard />
-          </div>
+          <ProductShowcase />
         </section>
 
         <News ref={newsRef} />

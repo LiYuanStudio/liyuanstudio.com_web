@@ -24,6 +24,15 @@ export const PAPYRUS_CARD_MATERIAL: Readonly<ProductCardMaterial> = {
   lightness: 53,
 };
 
+export const RATINGS_CARD_MATERIAL: Readonly<ProductCardMaterial> = {
+  id: '02-etched-cobalt',
+  label: '雾蓝蚀纹金属',
+  src: '/images/ratings-card/02-etched-cobalt.webp',
+  hue: 210,
+  saturation: 17,
+  lightness: 63,
+};
+
 function hslToRgb(hue: number, saturation: number, lightness: number): [number, number, number] {
   const h = ((hue % 360) + 360) % 360;
   const s = Math.max(0, Math.min(100, saturation)) / 100;
@@ -78,6 +87,8 @@ export interface FeaturedProductCardProps {
   href?: string;
   actionLabel?: string;
   material?: ProductCardMaterial;
+  className?: string;
+  style?: CSSProperties;
 }
 
 export function FeaturedProductCard({
@@ -86,14 +97,17 @@ export function FeaturedProductCard({
   href = '/products/papyrusdesktop/',
   actionLabel = '查看详情 →',
   material = PAPYRUS_CARD_MATERIAL,
+  className,
+  style: styleProp,
 }: FeaturedProductCardProps) {
-  const style = material === PAPYRUS_CARD_MATERIAL
+  const baseStyle = material === PAPYRUS_CARD_MATERIAL
     ? DEFAULT_SURFACE_STYLE
     : buildCardSurfaceStyle(material);
+  const style = styleProp ? { ...baseStyle, ...styleProp } : baseStyle;
 
   return (
     <article
-      className="product-card product-card-featured"
+      className={`product-card product-card-featured${className ? ` ${className}` : ''}`}
       data-material-preset={material.id}
       style={style}
     >

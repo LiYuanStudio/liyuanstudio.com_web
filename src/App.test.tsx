@@ -37,9 +37,12 @@ describe('App (static public homepage)', () => {
     expect(container.querySelector('#hero-title')).toBeInTheDocument();
     expect(container.querySelector('#hero-title')).toHaveClass('fixed-blue-period');
     const products = screen.getByRole('region', { name: '产品' });
-    expect(within(products).getByRole('heading', { name: 'Papyrus Desktop' })).toBeInTheDocument();
-    expect(within(products).getAllByRole('article')).toHaveLength(1);
-    expect(within(products).getByRole('link', { name: '查看详情 →' })).toHaveAttribute('href', '/products/papyrusdesktop/');
+    const productCards = within(products).getAllByRole('article');
+    expect(productCards).toHaveLength(2);
+    expect(within(productCards[0]).getByRole('heading', { name: 'AI 订阅信用大盘' })).toBeInTheDocument();
+    expect(within(productCards[0]).getByRole('link', { name: '查看详情 →' })).toHaveAttribute('href', '/ratings/');
+    expect(within(productCards[1]).getByRole('heading', { name: 'Papyrus Desktop' })).toBeInTheDocument();
+    expect(within(productCards[1]).getByRole('link', { name: '查看详情 →' })).toHaveAttribute('href', '/products/papyrusdesktop/');
     expect(container.querySelector('#news-title')).toBeInTheDocument();
     expect(container.querySelector('#blog-title')).toBeInTheDocument();
     expect(screen.getByText('敬请期待')).toBeInTheDocument();

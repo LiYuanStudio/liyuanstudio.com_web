@@ -17,7 +17,9 @@ body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
-  overflow-x: hidden;
+  /* Use clip instead of hidden so position: sticky inside sections works reliably.
+   * 使用 clip 替代 hidden，避免阻断子区块的 position: sticky 吸顶滚动。 */
+  overflow-x: clip;
   background:
     radial-gradient(circle at top left, rgba(0, 113, 227, 0.08), transparent 32rem),
     #f5f5f7;
@@ -301,8 +303,8 @@ h1 {
   min-height: 100vh;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  padding: 80px 0;
+  justify-content: flex-start;
+  padding: 0;
   text-align: center;
 }
 

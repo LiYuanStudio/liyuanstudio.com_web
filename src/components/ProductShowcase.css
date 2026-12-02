@@ -1,0 +1,127 @@
+/* Scroll-driven sticky showcase: AI Ratings card reveals first, then smoothly hands off
+ * to Papyrus Desktop as the user scrolls down.
+ * 吸顶滚动显现舞台：先呈现 AI 订阅信用大盘，下滑后大盘上收隐退、Papyrus Desktop 浮现定格。 */
+
+.product-showcase {
+  position: relative;
+  width: 100%;
+  min-height: 215vh;
+}
+
+.product-showcase-sticky {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  padding: 68px 0 32px;
+}
+
+.product-showcase-stage {
+  display: grid;
+  width: min(760px, 100%);
+  place-items: center;
+}
+
+.product-showcase-slot {
+  grid-area: 1 / 1;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  will-change: transform, opacity;
+}
+
+.product-showcase-slot.is-inactive {
+  pointer-events: none;
+}
+
+.product-showcase-rail {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.product-showcase-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 13px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: #9e9ea8;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    color 180ms ease,
+    background-color 180ms ease;
+}
+
+.product-showcase-step:hover {
+  color: #f5f5f7;
+}
+
+.product-showcase-step.is-active {
+  background: rgba(255, 255, 255, 0.12);
+  color: #f5f5f7;
+}
+
+.product-showcase-step:focus-visible {
+  outline: 2px solid #8cc7ff;
+  outline-offset: 2px;
+}
+
+.product-showcase-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0.45;
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+
+.product-showcase-step.is-active .product-showcase-dot {
+  opacity: 1;
+  transform: scale(1.15);
+}
+
+/* Mobile & reduced-motion: stack both cards naturally in order (Ratings -> Papyrus) without sticky trap */
+@media (max-width: 760px), (prefers-reduced-motion: reduce) {
+  .product-showcase {
+    min-height: auto;
+  }
+
+  .product-showcase-sticky {
+    position: static;
+    height: auto;
+    padding: 0;
+  }
+
+  .product-showcase-stage {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    width: 100%;
+  }
+
+  .product-showcase-slot {
+    opacity: 1 !important;
+    transform: none !important;
+    pointer-events: auto !important;
+  }
+
+  .product-showcase-rail {
+    display: none;
+  }
+}
