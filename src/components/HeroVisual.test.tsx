@@ -28,21 +28,18 @@ describe('HeroVisual', () => {
   });
 
   it('computes strictly binary (0 or 1) illumination and discrete 2+1 channels across all six patterns', () => {
-    const samplePoints: Array<[number, number]> = [
-      [-0.7, 0.4],
-      [-0.34, 0.34],
-      [-0.34, 0.43],
-      [-0.1, 0.1],
-      [0, 0],
-      [0.15, 0.65],
-      [0.4, -0.3],
-    ];
+    const samplePoints: Array<[number, number]> = [[-0.98, 0.05], [0.15, 0.96]];
+    for (let x = -0.9; x <= 0.15; x += 0.15) {
+      for (let y = -0.15; y <= 0.9; y += 0.15) {
+        if (Math.hypot(x, y) <= 1) samplePoints.push([x, y]);
+      }
+    }
 
     expect(Object.keys(SYNTH_PALETTE)).toEqual(['1', '2', '3']);
 
     for (const pattern of PATTERNS) {
       const seen = new Set<number>();
-      for (const time of [0.6, 2.4, 4.5]) {
+      for (const time of [0.5, 1.35, 2.2, 3.4, 5.6]) {
         for (const [x, y] of samplePoints) {
           const radius = Math.hypot(x, y);
           const angle = Math.atan2(y, x);
@@ -53,7 +50,8 @@ describe('HeroVisual', () => {
           seen.add(value);
         }
       }
-      expect(seen.size).toBeGreaterThanOrEqual(1);
+      expect(seen.has(0)).toBe(true);
+      expect(seen.has(1)).toBe(true);
     }
 
     const testDot = {
@@ -65,11 +63,22 @@ describe('HeroVisual', () => {
       sweep: 0.56,
       dither: 5 / 17,
     };
-    for (const elapsed of [0.25, 0.55, 2.4, 6.95, 13.55, 20.05]) {
-      const channel = resolveDotChannel(elapsed, testDot, [{ nx: -0.34, ny: 0.34, bornAt: elapsed - 0.1 }]);
-      const state = resolveDotState(elapsed, testDot, [{ nx: -0.34, ny: 0.34, bornAt: elapsed - 0.1 }]);
-      expect([0, 1, 2, 3]).toContain(channel);
-      expect(state).toBe(channel > 0 ? 1 : 0);
+    const farDot = {
+      radius: 0.92,
+      angle: 2.1,
+      nx: -0.78,
+      ny: 0.48,
+      focusDist: 0.46,
+      sweep: 0.88,
+      dither: 12 / 17,
+    };
+    for (const dot of [testDot, farDot]) {
+      for (const elapsed of [0.25, 0.55, 2.4, 6.95, 13.55, 20.05]) {
+        const channel = resolveDotChannel(elapsed, dot, [{ nx: -0.34, ny: 0.34, bornAt: elapsed - 0.1 }]);
+        const state = resolveDotState(elapsed, dot, [{ nx: -0.34, ny: 0.34, bornAt: elapsed - 0.1 }]);
+        expect([0, 1, 2, 3]).toContain(channel);
+        expect(state).toBe(channel > 0 ? 1 : 0);
+      }
     }
   });
 

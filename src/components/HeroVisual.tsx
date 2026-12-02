@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react';
 import './HeroVisual.css';
 
-export type Pattern = 'horizon' | 'spectrum' | 'tunnel' | 'circuit' | 'oscillator' | 'orrery';
-export const PATTERNS: Pattern[] = ['horizon', 'spectrum', 'tunnel', 'circuit', 'oscillator', 'orrery'];
+export type Pattern = 'attention' | 'neural' | 'landscape' | 'latent' | 'diffusion' | 'tensor';
+export const PATTERNS: Pattern[] = ['attention', 'neural', 'landscape', 'latent', 'diffusion', 'tensor'];
 
 /**
  * Discrete 1-bit LED channels: 0 is completely off; 1..3 form a restrained
@@ -14,7 +14,7 @@ export type DotChannel = 0 | 1 | 2 | 3;
 export const SYNTH_PALETTE: Readonly<Record<Exclude<DotChannel, 0>, string>> = {
   1: '#14b8a6', // Primary 1: LiYuan electric teal
   2: '#6366f1', // Primary 2: Tech-Synthwave indigo
-  3: '#f43f8e', // Accent (restrained): Synth rose for focal beams, peaks & pulses
+  3: '#f43f8e', // Accent (restrained): Focal rose for active cursors, gradients & sparks
 };
 
 const GRID_SIZE = 67;
@@ -28,16 +28,14 @@ const TRANSITION_SECONDS = 1.1;
 const INTRO_SECONDS = 0.85;
 const RIPPLE_LIFETIME = 1.05;
 const MAX_RIPPLES = 4;
-const BPM = 120;
-const BEATS_PER_SECOND = BPM / 60;
 const TAU = Math.PI * 2;
 
 // Visual focal center inside the top-right cropped hero viewport (x in [-1, 0.2], y in [-0.2, 1]).
-// 主页右上角可见视区的视觉中心点，确保核心构图与透视消失点落在首屏黄金区域。
+// 主页右上角可见视区的视觉中心点，确保核心 AI 图形落在首屏最佳构图区域。
 const FOCUS_X = -0.34;
 const FOCUS_Y = 0.34;
 
-// 4x4 Bayer ordered dither thresholds in (0, 1) for noise-free 1-bit transitions.
+// 4x4 Bayer ordered dither thresholds in (0, 1) for crisp 1-bit transitions.
 // 4x4 拜耳有序抖动阈值表，用于纯 0/1 零灰阶的清脆切图波纹。
 const BAYER_4X4 = [
   [1, 9, 3, 11],
@@ -54,15 +52,15 @@ export interface BinaryRipple {
 
 const clamp = (value: number) => Math.max(0, Math.min(1, value));
 const fract = (value: number) => value - Math.floor(value);
+const smooth = (value: number) => {
+  const t = clamp(value);
+  return t * t * (3 - 2 * t);
+};
 
 function bayerThreshold(row: number, column: number): number {
   const r = ((row % 4) + 4) % 4;
   const c = ((column % 4) + 4) % 4;
   return BAYER_4X4[r][c] / 17;
-}
-
-function wrapAngle(delta: number): number {
-  return ((delta + Math.PI) % TAU + TAU) % TAU - Math.PI;
 }
 
 function toGridIndex(normalized: number): number {
@@ -72,6 +70,17 @@ function toGridIndex(normalized: number): number {
 function hash2d(a: number, b: number): number {
   const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
   return v - Math.floor(v);
+}
+
+/** Distance from point (px, py) to finite segment (ax, ay)-(bx, by), plus parameter t in [0, 1]. */
+function segmentMetric(px: number, py: number, ax: number, ay: number, bx: number, by: number) {
+  const abx = bx - ax;
+  const aby = by - ay;
+  const lenSq = abx * abx + aby * aby || 1;
+  const t = clamp(((px - ax) * abx + (py - ay) * aby) / lenSq);
+  const cx = ax + abx * t;
+  const cy = ay + aby * t;
+  return { dist: Math.hypot(px - cx, py - cy), t };
 }
 
 // Keep the 15-unit orthogonal grid clipped to the circular aperture.
@@ -101,10 +110,26 @@ const DOTS = Array.from({ length: GRID_SIZE * GRID_SIZE }, (_, index) => {
   };
 }).filter((dot) => dot.radius <= 1);
 
+// Fixed layered neural architecture coordinates framed inside the visible top-right quadrant.
+const NEURAL_LAYERS: ReadonlyArray<ReadonlyArray<readonly [number, number]>> = [
+  [[-0.78, 0.04], [-0.78, 0.28], [-0.78, 0.52]],
+  [[-0.49, -0.06], [-0.49, 0.19], [-0.49, 0.44], [-0.49, 0.69]],
+  [[-0.20, 0.02], [-0.20, 0.28], [-0.20, 0.54], [-0.20, 0.80]],
+  [[0.08, 0.16], [0.08, 0.43], [0.08, 0.70]],
+];
+
+// Semantic embedding cluster centroids inside the visible latent manifold.
+const LATENT_CLUSTERS: ReadonlyArray<readonly [number, number, DotChannel]> = [
+  [-0.62, 0.10, 1],
+  [-0.14, 0.06, 2],
+  [-0.56, 0.58, 2],
+  [-0.12, 0.58, 1],
+];
+
 /**
- * Evaluates a dot's discrete Tech-Synthwave LED channel:
+ * Evaluates a dot's discrete AI × Tech-Synthwave LED channel:
  * 0 = off, 1 = primary teal, 2 = primary indigo, 3 = restrained rose accent.
- * 计算单点的科技合成器离散色道：0 全灭，1/2 双主色，3 仅作关键扫描线与峰值点缀。
+ * 计算单点的 AI 主题科技合成器色道：0 全灭，1/2 双主色，3 仅作游标、梯度与乘加火花点缀。
  */
 export function sampleDot(
   pattern: Pattern,
@@ -116,359 +141,412 @@ export function sampleDot(
 ): DotChannel {
   const row = toGridIndex(y);
   const column = toGridIndex(x);
-  const beatTotal = time * BEATS_PER_SECOND;
-  const beatPhase = fract(beatTotal);
-  const kickHit = beatPhase < 0.18;
 
-  if (pattern === 'horizon') {
-    // Orbital telemetry horizon: sliced Synthwave sphere above a racing 3D coordinate grid.
-    // 轨道遥测地平线：上方为水平切片扫描球体，下方为高速推进的 3D 透视坐标网格。
-    const horizonY = 0.43;
-
+  if (pattern === 'attention') {
+    // Transformer Causal Self-Attention Matrix (lower-triangular Q·K^T) + autoregressive token cursor.
+    // Transformer 因果自注意力下三角矩阵：主对角自回归游标逐词推进，回溯点亮上下文注意力头。
     if (radius >= 0.968) {
-      const tick = Math.floor(((angle - time * 0.42 + Math.PI) / TAU) * 48);
-      if (tick % 2 !== 0) return 0;
-      return y < horizonY ? 2 : 1;
+      return Math.floor(((angle - time * 0.45 + Math.PI) / TAU) * 48) % 2 === 0 ? 2 : 0;
     }
 
-    // Single crisp accent horizon laser beam anchoring the sky and perspective plane.
-    if (Math.abs(y - horizonY) < 0.02) {
-      return 3;
+    // 9x9 token matrix centered cleanly across the visible quadrant (cols 6..41, rows 27..62).
+    const cellPitch = 4;
+    const originCol = 6;
+    const originRow = 27;
+    const tokenCount = 9;
+
+    const relCol = column - originCol;
+    const relRow = row - originRow;
+    const keyIdx = Math.floor(relCol / cellPitch);
+    const queryIdx = Math.floor(relRow / cellPitch);
+    const subCol = ((relCol % cellPitch) + cellPitch) % cellPitch;
+    const subRow = ((relRow % cellPitch) + cellPitch) % cellPitch;
+
+    // Autoregressive generation cursor advancing steadily across tokens 0..8.
+    const stepPos = (time * 2.05) % tokenCount;
+    const activeQuery = Math.floor(stepPos);
+    const activeSubProgress = fract(stepPos);
+
+    // Top key-token embedding rail & left query-token embedding rail flanking the matrix.
+    if (relRow === -2 && keyIdx >= 0 && keyIdx < tokenCount && subCol < 3) {
+      return keyIdx <= activeQuery ? (keyIdx === activeQuery ? 3 : 1) : 2;
+    }
+    if (relCol === -2 && queryIdx >= 0 && queryIdx < tokenCount && subRow < 3) {
+      return queryIdx === activeQuery ? 3 : (queryIdx < activeQuery ? 1 : 2);
     }
 
-    if (y < horizonY) {
-      // Sliced telemetry orb centered above the horizon inside the visible quadrant.
-      const orbX = -0.34;
-      const orbY = 0.25;
-      const orbR = 0.36 + (kickHit ? 0.012 : 0);
-      const odx = x - orbX;
-      const ody = y - orbY;
-      const oDist = Math.hypot(odx, ody);
+    if (keyIdx < 0 || keyIdx >= tokenCount || queryIdx < 0 || queryIdx >= tokenCount) {
+      return 0;
+    }
 
-      if (oDist <= orbR) {
-        // Progressive Outrun horizontal scanline cuts scrolling smoothly downward.
-        const depthInOrb = (ody + orbR) / (orbR * 2);
-        if (depthInOrb > 0.36) {
-          const slicePhase = fract(depthInOrb * 12.0 - time * 0.92);
-          const gapWidth = 0.14 + (depthInOrb - 0.36) * 0.68;
-          if (slicePhase < gapWidth) return 0;
-        }
-        // Subtle restrained rose highlight only on the thin upper crown rim or active scan slice.
-        if (oDist > orbR - 0.032 && depthInOrb < 0.55) return 3;
-        return depthInOrb < 0.52 ? 1 : 2;
-      }
+    // 1-dot clean dark gridlines separating adjacent attention cells.
+    if (subCol === 3 || subRow === 3) return 0;
 
-      // Sparse precision star-field coordinates twinkling in deep space.
-      const cellX = Math.floor(column / 5);
-      const cellY = Math.floor(row / 5);
-      const seed = hash2d(cellX, cellY);
-      if (seed > 0.72 && oDist > orbR + 0.065) {
-        const sc = cellX * 5 + 2;
-        const sr = cellY * 5 + 2;
-        const twinkle = Math.sin(time * (2.4 + seed * 2.6) + seed * TAU);
-        if (column === sc && row === sr && twinkle > -0.2) {
-          return seed > 0.88 ? 2 : 1;
-        }
-        if (twinkle > 0.72 && Math.abs(column - sc) + Math.abs(row - sr) === 1) {
-          return 1;
-        }
+    // Upper triangle (keyIdx > queryIdx): causal mask (-infinity), sparse coordinate lattice dots.
+    if (keyIdx > queryIdx) {
+      return subCol === 1 && subRow === 1 ? 2 : 0;
+    }
+
+    // Future tokens beyond current autoregressive step keep crisp diagonal placeholders.
+    if (queryIdx > activeQuery) {
+      if (keyIdx === queryIdx) {
+        return (subCol === 1 || subRow === 1) ? 2 : 0;
       }
       return 0;
     }
 
-    // Lower half: high-speed 3D perspective coordinate grid racing toward the viewer.
-    const depth = Math.max(0.035, y - horizonY);
-    const zCoord = 0.24 / depth - time * 3.5;
-    const xCoord = ((x - FOCUS_X) / depth) * 0.46;
-    const onHorizLine = Math.abs(fract(zCoord) - 0.5) < 0.11;
-    const onPerspRail = Math.abs(fract(xCoord * 0.72) - 0.5) < 0.105;
-
-    if (onHorizLine && onPerspRail) {
-      // Accent intersections strictly on every 4th depth pulse for restrained telemetry rhythm.
-      return Math.floor(zCoord) % 4 === 0 ? 3 : 1;
+    // Active query row: sweeping attention readout beam computing softmax weights across past keys.
+    if (queryIdx === activeQuery) {
+      if (keyIdx === activeQuery) {
+        return 3; // Active autoregressive token core in restrained rose
+      }
+      const weight = hash2d(queryIdx * 3 + Math.floor(time * 0.45), keyIdx * 5);
+      const scanReach = activeSubProgress * (activeQuery + 1);
+      if (keyIdx <= scanReach && weight > 0.28) {
+        return weight > 0.74 ? 3 : 1;
+      }
+      return subRow === 1 ? 2 : 0;
     }
-    if (onHorizLine) return Math.floor(zCoord) % 3 === 0 ? 2 : 1;
-    if (onPerspRail) return 2;
+
+    // Completed causal attention cells (queryIdx < activeQuery): strong & medium attention heads.
+    if (keyIdx === queryIdx) return 1;
+    const attnWeight = hash2d(queryIdx * 7 + 11, keyIdx * 13 + Math.floor(time * 0.35));
+    if (attnWeight > 0.56) return 1;
+    if (attnWeight > 0.26) return (subCol === 1 || subRow === 1) ? 2 : 0;
     return 0;
   }
 
-  if (pattern === 'spectrum') {
-    // Hardware FFT signal spectrum analyzer with floating peak-hold markers
-    // and an upper telemetry carrier oscilloscope line.
-    // 硬件信号频谱分析仪：双主色分段柱体 + 克制悬浮玫红峰值点 + 顶部载波示波线。
+  if (pattern === 'neural') {
+    // Deep neural network with alternating forward inference pass (teal) and
+    // razor-sharp backpropagation gradient wave (rose) sweeping across diamond neurons.
+    // 深度神经网络：前向推理脉冲（青）与克制窄带反向传播梯度波（玫红）交替穿行多层突触。
     if (radius >= 0.968) {
-      return Math.floor(((angle + time * 0.65 + Math.PI) / TAU) * 48) % 2 === 0 ? 2 : 0;
+      return Math.floor(((angle + time * 0.55 + Math.PI) / TAU) * 48) % 2 === 0 ? 2 : 0;
     }
 
-    // Upper carrier waveform floating cleanly above the FFT columns.
-    const oscCenterY = -0.02;
-    const saw = fract(x * 3.5 - time * 2.6) * 2 - 1;
-    const oscY = oscCenterY + 0.07 * saw * (0.72 + 0.28 * Math.sin(time * 4.4));
-    if (Math.abs(y - oscY) < 0.022) {
-      return kickHit ? 3 : 1;
+    const cycleT = time % 2.8;
+    const isBackprop = cycleT >= 1.55;
+    const waveX = isBackprop
+      ? 0.16 - ((cycleT - 1.55) / 1.25) * 1.06
+      : -0.88 + (cycleT / 1.55) * 1.06;
+
+    // Render crisp diamond neurons first so they sit cleanly above incoming/outgoing synapses.
+    for (let l = 0; l < NEURAL_LAYERS.length; l += 1) {
+      const layer = NEURAL_LAYERS[l];
+      for (let n = 0; n < layer.length; n += 1) {
+        const [nx, ny] = layer[n];
+        const manhattan = Math.abs(x - nx) + Math.abs(y - ny);
+        const nearWave = Math.abs(nx - waveX) < 0.11;
+        if (manhattan < 0.088) {
+          if (nearWave) {
+            if (manhattan < 0.036) return isBackprop ? 3 : 1;
+            if (manhattan > 0.06 && manhattan < 0.08) return isBackprop ? 3 : 1;
+            return 0;
+          }
+          if (manhattan < 0.032) return 1;
+          if (manhattan > 0.056 && manhattan < 0.074) return 2;
+          return 0;
+        }
+      }
     }
 
-    // 2-dot wide vertical LED columns separated by 1-dot pitch-black channels.
-    const barSlot = ((column % 3) + 3) % 3;
-    if (barSlot === 2) return 0;
+    // Render synaptic connections between adjacent layers with sharp travelling signal packets.
+    let edgeChannel: DotChannel = 0;
+    for (let l = 0; l < NEURAL_LAYERS.length - 1; l += 1) {
+      const fromLayer = NEURAL_LAYERS[l];
+      const toLayer = NEURAL_LAYERS[l + 1];
+      for (let i = 0; i < fromLayer.length; i += 1) {
+        for (let j = 0; j < toLayer.length; j += 1) {
+          if (Math.abs(i - j) > 1 && !((i + j + l) % 3 === 0)) continue;
+          const [ax, ay] = fromLayer[i];
+          const [bx, by] = toLayer[j];
+          const { dist, t } = segmentMetric(x, y, ax, ay, bx, by);
+          if (dist > 0.018) continue;
 
-    const band = Math.floor(column / 3);
-    const baseRow = 62;
-    const maxHeight = 33;
-    const barRowFromBase = baseRow - row;
-    if (barRowFromBase < 0 || barRowFromBase > maxHeight + 4) return 0;
-
-    // 120-BPM signal harmonics: deep bass envelope + sweeping mid-band carrier + crisp upper harmonics.
-    const distFromCenterBand = Math.abs(band - 11);
-    const bassWeight = Math.max(0, 1 - distFromCenterBand / 10);
-    const kickEnv = Math.pow(1 - beatPhase, 2.2) * bassWeight;
-    const sweepWave = 0.5 + 0.5 * Math.sin(band * 0.7 - time * 5.8);
-    const harmonic = 0.5 + 0.5 * Math.cos(band * 1.6 + time * 8.6);
-    const level = clamp(0.24 + kickEnv * 0.58 + sweepWave * 0.34 + harmonic * 0.14);
-    const barHeight = Math.round(level * maxHeight);
-
-    // Floating single-row peak-hold indicator in restrained rose accent.
-    const peakLevel = clamp(level + 0.12 + 0.08 * Math.sin(band * 1.1 - time * 2.2));
-    const peakRow = Math.min(maxHeight + 2, Math.max(barHeight + 2, Math.round(peakLevel * maxHeight)));
-    if (barRowFromBase === peakRow) return 3;
-
-    if (barRowFromBase <= barHeight) {
-      // Crisp 1-dot horizontal segment gap every 3 rows.
-      if (barRowFromBase % 3 === 2) return 0;
-      const ratio = barRowFromBase / maxHeight;
-      return ratio > 0.46 ? 2 : 1; // Teal lower spectrum -> Indigo upper spectrum
+          const px = ax + (bx - ax) * t;
+          const deltaWave = Math.abs(px - waveX);
+          if (deltaWave < 0.062) {
+            return isBackprop ? 3 : 1;
+          }
+          if (deltaWave < 0.14) {
+            return 1;
+          }
+          if (fract(t * 5.5 + (isBackprop ? time * 2.2 : -time * 2.2)) < 0.45) {
+            edgeChannel = 2;
+          }
+        }
+      }
     }
+    return edgeChannel;
+  }
+
+  if (pattern === 'landscape') {
+    // 3D Synthwave wireframe Loss Landscape + Momentum Gradient Descent trajectory
+    // spiraling down non-convex ridges into the global minimum basin.
+    // 3D 线框损失函数地形 + 动量梯度下降轨迹：融合合成器透视网格与机器学习优化寻优。
+    if (radius >= 0.968) {
+      return Math.floor(((angle - time * 0.45 + Math.PI) / TAU) * 48) % 2 === 0 ? 1 : 0;
+    }
+
+    // Center of the loss basin inside the visible quadrant.
+    const minX = -0.34;
+    const minY = 0.42;
+
+    // Optimizer trajectory spiraling inward from upper-left ridge into the global minimum (repeats every 3.2s).
+    const optPhase = (time % 3.2) / 3.2;
+    const decay = Math.exp(-optPhase * 2.6);
+    const spiralAngle = optPhase * 9.5 + 1.1;
+    const optX = minX + Math.cos(spiralAngle) * 0.48 * decay;
+    const optY = minY + Math.sin(spiralAngle) * 0.34 * decay;
+
+    const distToOpt = Math.hypot(x - optX, y - optY);
+    if (distToOpt < 0.048) return 3; // Active gradient-descent optimizer marker
+    if (distToOpt < 0.082) return 0; // Crisp dark collar around the optimizer orb
+
+    // Convergence ping ring radiating out from the global minimum as optimizer settles.
+    const minDist = Math.hypot(x - minX, y - minY);
+    if (optPhase > 0.68) {
+      const pingR = ((optPhase - 0.68) / 0.32) * 0.62;
+      if (Math.abs(minDist - pingR) < 0.025) return 3;
+    }
+
+    // Dotted momentum history trail behind the optimizer.
+    for (let s = 1; s <= 7; s += 1) {
+      const pastT = Math.max(0, optPhase - s * 0.048);
+      const pDecay = Math.exp(-pastT * 2.6);
+      const pAngle = pastT * 9.5 + 1.1;
+      const px = minX + Math.cos(pAngle) * 0.48 * pDecay;
+      const py = minY + Math.sin(pAngle) * 0.34 * pDecay;
+      if (Math.hypot(x - px, y - py) < 0.022) return s <= 2 ? 3 : 1;
+    }
+
+    // 3D perspective Synthwave wireframe loss surface: height function displaced vertically!
+    // Use tilted perspective coordinates so contour ridges visibly undulate in 3D space.
+    const lossField =
+      0.72 * Math.hypot((x - minX) * 1.1, (y - minY) * 1.4)
+      + 0.14 * Math.sin(x * 7.2 + time * 0.9) * Math.cos(y * 6.5 - time * 0.7)
+      + 0.08 * Math.cos((x + y) * 9.0 + time * 1.2);
+
+    // Displaced wireframe horizontal scan-slices (Synthwave Joy-Division / Outrun elevation mesh).
+    const gridY = (y - lossField * 0.24) * 7.5 - time * 0.55;
+    const gridX = (x - minX) * (5.2 + (y + 0.3) * 2.4);
+    const onSlice = Math.abs(fract(gridY) - 0.5) < 0.11;
+    const onMeridian = Math.abs(fract(gridX) - 0.5) < 0.075;
+
+    // Crisp closed loss-contour rings around the global minimum basin.
+    const contour = fract(lossField * 5.2);
+    if (minDist < 0.11 && Math.abs(minDist - 0.055) < 0.02) return 1;
+
+    if (onSlice && onMeridian) return 1;
+    if (onSlice) return lossField < 0.36 ? 1 : 2;
+    if (onMeridian && (row % 2 === 0)) return 2;
+    if (contour < 0.08 && minDist < 0.52) return 1;
     return 0;
   }
 
-  if (pattern === 'tunnel') {
-    // Optical vector depth tunnel: octagonal wireframe frames rushing smoothly outward
-    // from a subtly swaying vanishing point, echoing retro vector graphics & photonics.
-    // 光学矢量曲速隧道：八边形透视线框对数加速冲刺 + 8 道径向光轴。
+  if (pattern === 'latent') {
+    // High-dimensional vector latent space: orbiting semantic clusters + a sweeping
+    // query vector probe locking onto nearest neighbors via cosine-similarity search rings.
+    // 高维向量潜空间：4 组语义聚类星团 + 语义检索探针沿插值路径跃迁并锁定 k-NN 近邻连线。
     if (radius >= 0.968) {
-      return Math.floor(((angle - time * 0.95 + Math.PI) / TAU) * 48) % 2 === 0 ? 1 : 0;
+      return Math.floor(((angle + time * 0.5 + Math.PI) / TAU) * 48) % 2 === 0 ? 1 : 0;
     }
 
-    const vx = FOCUS_X + 0.07 * Math.sin(time * 1.35);
-    const vy = FOCUS_Y + 0.06 * Math.cos(time * 1.1);
-    const dx = x - vx;
-    const dy = y - vy;
+    // Smoothly interpolate the active query vector across the 4 semantic cluster centroids.
+    const hop = time * 0.72;
+    const fromIdx = Math.floor(hop) % LATENT_CLUSTERS.length;
+    const toIdx = (fromIdx + 1) % LATENT_CLUSTERS.length;
+    const hopFrac = fract(hop);
+    const travel = smooth(hopFrac / 0.55); // Zip fast during first half, then lock & search!
+    const [fx, fy] = LATENT_CLUSTERS[fromIdx];
+    const [tx, ty] = LATENT_CLUSTERS[toIdx];
+    const qx = fx + (tx - fx) * travel;
+    const qy = fy + (ty - fy) * travel;
 
-    const roll = 0.24 * Math.sin(time * 0.85);
-    const cosR = Math.cos(roll);
-    const sinR = Math.sin(roll);
+    // Active Query Vector probe diamond.
+    const qManhattan = Math.abs(x - qx) + Math.abs(y - qy);
+    if (qManhattan < 0.048) return 3;
+    if (qManhattan < 0.076) return 0;
+
+    // k-NN cosine similarity search ring expanding once the query arrives near the target cluster.
+    const qDist = Math.hypot(x - qx, y - qy);
+    if (hopFrac >= 0.42) {
+      const searchR = ((hopFrac - 0.42) / 0.58) * 0.35;
+      if (Math.abs(qDist - searchR) < 0.017) return 3;
+    }
+
+    // Dashed geodesic interpolation path connecting the current cluster pair.
+    const geo = segmentMetric(x, y, fx, fy, tx, ty);
+    if (geo.dist < 0.016 && fract(geo.t * 8 - time * 3.2) < 0.42) {
+      return 1;
+    }
+
+    // Render each semantic cluster's embedding nodes + intra-cluster k-NN graph links.
+    let result: DotChannel = 0;
+    for (let c = 0; c < LATENT_CLUSTERS.length; c += 1) {
+      const [cx, cy, clusterColor] = LATENT_CLUSTERS[c];
+      const isTarget = c === toIdx && hopFrac >= 0.42;
+
+      // Dashed Voronoi neighborhood ring around each semantic cluster.
+      const cDist = Math.hypot(x - cx, y - cy);
+      if (Math.abs(cDist - 0.22) < 0.017) {
+        const cAng = Math.atan2(y - cy, x - cx);
+        if (fract(((cAng + time * (c % 2 === 0 ? 0.4 : -0.4) + Math.PI) / TAU) * 16) < 0.52) {
+          result = isTarget ? 1 : 2;
+        }
+      }
+
+      // 6 orbiting embedding vectors per cluster + crisp centroid-to-member constellation spokes.
+      for (let k = 0; k < 6; k += 1) {
+        const orbitR = k === 0 ? 0.0 : (k % 2 === 0 ? 0.15 : 0.095);
+        const orbitA = k * (TAU / 5) + time * (0.45 + (c % 2) * 0.2) * (k % 2 === 0 ? 1 : -1) + c;
+        const ex = cx + Math.cos(orbitA) * orbitR;
+        const ey = cy + Math.sin(orbitA) * orbitR;
+        const dNode = Math.hypot(x - ex, y - ey);
+        if (dNode < (k === 0 ? 0.044 : 0.032)) {
+          return isTarget && k < 4 ? 1 : clusterColor;
+        }
+
+        if (k > 0 && k <= 3) {
+          const spoke = segmentMetric(x, y, cx, cy, ex, ey);
+          if (spoke.dist < 0.014 && spoke.t > 0.28 && spoke.t < 0.78) {
+            result = clusterColor;
+          }
+        }
+
+        if (isTarget && k < 4) {
+          const link = segmentMetric(x, y, qx, qy, ex, ey);
+          if (link.dist < 0.016 && link.t > 0.18 && link.t < 0.85) {
+            result = 1;
+          }
+        }
+      }
+    }
+
+    // Minimal coordinate crosshairs echoing a high-dimensional latent projection space.
+    if (result === 0 && (Math.abs(x - FOCUS_X) < 0.014 || Math.abs(y - FOCUS_Y) < 0.014)) {
+      if ((row + column) % 3 === 0) return 2;
+    }
+    return result;
+  }
+
+  if (pattern === 'diffusion') {
+    // Generative Diffusion Reverse Denoising: pure 1-bit stochastic noise physically anneals
+    // behind a sweeping rose denoising schedule ring into a rotating hexagonal neural tensor core.
+    // 扩散模型逆向去噪：1-bit 随机噪声在玫红调度环扫过后，实时结晶为旋转的六边形张量核心。
+    if (radius >= 0.968) {
+      return Math.floor(((angle - time * 0.6 + Math.PI) / TAU) * 48) % 2 === 0 ? 2 : 0;
+    }
+
+    const dx = x - FOCUS_X;
+    const dy = y - FOCUS_Y;
+    const dist = Math.hypot(dx, dy);
+
+    // 6.5s diffusion schedule: [0..2.4s] denoise crystallization, [2.4..5.0s] crisp tensor hold, [5.0..6.5s] re-diffuse.
+    const schedule = time / CYCLE_SECONDS;
+    let cleanRadius = 0;
+    let showScheduleRing = false;
+    let ringRadius = 0;
+
+    if (schedule < 0.38) {
+      const p = schedule / 0.38;
+      cleanRadius = smooth(p) * 1.18;
+      ringRadius = cleanRadius;
+      showScheduleRing = p > 0.04 && p < 0.96;
+    } else if (schedule < 0.78) {
+      cleanRadius = 1.25;
+      ringRadius = fract((time - 2.4) * 0.55) * 0.88;
+      showScheduleRing = ringRadius > 0.16 && ringRadius < 0.82;
+    } else {
+      const p = (schedule - 0.78) / 0.22;
+      cleanRadius = (1 - smooth(p)) * 1.15;
+      ringRadius = cleanRadius;
+      showScheduleRing = true;
+    }
+
+    // Crisp 1-dot denoising schedule wave ring in restrained rose accent.
+    if (showScheduleRing && Math.abs(dist - ringRadius) < 0.019) {
+      return 3;
+    }
+
+    // Target clean structure: rotating isometric neural hex-tensor cube + nested rings.
+    const rot = time * 0.55;
+    const cosR = Math.cos(rot);
+    const sinR = Math.sin(rot);
     const rx = dx * cosR - dy * sinR;
     const ry = dx * sinR + dy * cosR;
+    const hexDist = Math.max(Math.abs(rx), Math.abs(rx) * 0.5 + Math.abs(ry) * 0.8660254);
 
-    const octDist = Math.max(Math.max(Math.abs(rx), Math.abs(ry)), (Math.abs(rx) + Math.abs(ry)) * 0.7071);
-    if (octDist < 0.055) return 0;
-
-    // Logarithmic perspective frames accelerating exponentially toward the aperture edge.
-    const zDepth = Math.log(octDist) * 2.55 - time * 3.9;
-    const ringIndex = Math.floor(zDepth);
-    const onRing = fract(zDepth) < 0.18;
-
-    const theta = Math.atan2(ry, rx);
-    const sector = Math.abs(wrapAngle(theta * 4) / 4);
-    const onSpoke = octDist > 0.085 && (sector < 0.034 || Math.abs(sector - Math.PI / 4) < 0.034);
-
-    if (onRing) {
-      const slot = ((ringIndex % 4) + 4) % 4;
-      if (slot === 0) return 3; // Restrained rose pulse every 4th depth frame
-      return slot % 2 === 1 ? 1 : 2; // Alternating teal and indigo frames
+    let cleanChannel: DotChannel = 0;
+    if (hexDist < 0.095) {
+      cleanChannel = 1;
+    } else if (Math.abs(hexDist - 0.24) < 0.028) {
+      cleanChannel = 1;
+    } else if (Math.abs(hexDist - 0.44) < 0.03) {
+      cleanChannel = 2;
+    } else if (Math.abs(hexDist - 0.66) < 0.024) {
+      cleanChannel = 1;
+    } else if (hexDist < 0.66) {
+      const theta = Math.atan2(ry, rx);
+      const axis = Math.abs(Math.sin(theta * 3));
+      if (axis < 0.085 && hexDist > 0.13) {
+        cleanChannel = hexDist > 0.44 ? 2 : 1;
+      }
     }
 
-    if (onSpoke) {
-      const dash = fract(octDist * 7.2 - time * 4.2);
-      if (dash < 0.5) return 2;
+    // Outside cleanRadius: animated 1-bit Bernoulli diffusion noise (discrete high-speed steps).
+    const noiseTick = Math.floor(time * 9.5);
+    const noiseSample = hash2d(column + noiseTick * 17, row + noiseTick * 31);
+    const noiseChannel: DotChannel = noiseSample > 0.77 ? (noiseSample > 0.88 ? 1 : 2) : 0;
+
+    if (dist <= cleanRadius - 0.06) {
+      return cleanChannel;
     }
-    return 0;
+    if (dist >= cleanRadius + 0.12) {
+      return noiseChannel;
+    }
+    const blend = smooth((cleanRadius + 0.12 - dist) / 0.18);
+    return hash2d(column * 3 + noiseTick, row * 5) < blend ? cleanChannel : noiseChannel;
   }
 
-  if (pattern === 'circuit') {
-    // High-speed mainframe data bus: bidirectional teal packets, indigo vertical interconnects
-    // & firing diamond logic nodes, sliced by a single rose diagonal clock-sync laser.
-    // 高速总线矩阵：双向青色比特包、靛紫跨接与菱形触发节点 + 单束玫红对角时钟激光。
-    if (radius >= 0.968) {
-      return Math.floor(((angle + time * 0.9 + Math.PI) / TAU) * 56) % 2 === 0 ? 2 : 0;
-    }
-
-    // Crisp diagonal clock-sync laser sweeping across the entire circuit every ~1.9s.
-    const diagPos = ((time * 23) % 92) - 12;
-    const onClockLaser = Math.abs((column + row * 0.85) - diagPos) < 1.25;
-
-    const laneSpacing = 5;
-    const laneIndex = Math.round(row / laneSpacing);
-    const laneCenter = laneIndex * laneSpacing;
-    const jogCol = 16 + (((laneIndex * 9) % 21) + 21) % 21;
-    const jogDir = laneIndex % 2 === 0 ? 1 : -1;
-    const jogOffset = column > jogCol + 2
-      ? 2 * jogDir
-      : column >= jogCol
-        ? (column - jogCol) * jogDir
-        : 0;
-    const traceRow = laneCenter + jogOffset;
-
-    const speed = 16.0 + (Math.abs(laneIndex) % 3) * 4.2;
-    const direction = laneIndex % 2 === 0 ? 1 : -1;
-    const phase = ((column * direction - time * speed + laneIndex * 5) % 13 + 13) % 13;
-
-    // Relay nodes spaced every 8 columns, emitting expanding 2-stage diamonds on packet arrival.
-    const nodeCol = Math.round(column / 8) * 8;
-    const nodeJog = nodeCol > jogCol + 2
-      ? 2 * jogDir
-      : nodeCol >= jogCol
-        ? (nodeCol - jogCol) * jogDir
-        : 0;
-    const nodeRow = laneCenter + nodeJog;
-    const manhattan = Math.abs(row - nodeRow) + Math.abs(column - nodeCol);
-    const nodePhase = ((nodeCol * direction - time * speed + laneIndex * 5) % 13 + 13) % 13;
-
-    let channel: DotChannel = 0;
-
-    if (nodePhase < 3.4 && manhattan <= 3) {
-      if (manhattan === 0) channel = 3;
-      else if (manhattan === 2) channel = 2;
-      else return 0;
-    } else if (nodePhase >= 3.4 && nodePhase < 5.8 && manhattan <= 4) {
-      if (manhattan === 0) channel = 1;
-      else if (manhattan === 3) channel = 2;
-      else if (manhattan <= 2) return 0;
-    } else if (manhattan === 0) {
-      channel = 1;
-    }
-
-    if (channel === 0) {
-      if (row === traceRow) {
-        if (phase < 6.0) channel = 1;
-        else if (phase >= 8.2 && phase < 10.2) channel = 2;
-      } else if (Math.abs(laneIndex) % 2 === 1 && row === traceRow + 1 && phase >= 1.2 && phase < 4.8) {
-        channel = 1;
-      } else if (column % 8 === 4) {
-        const vSpeed = 18.5 + (Math.abs(column) % 3) * 3.5;
-        const vDir = (column / 4) % 2 === 0 ? 1 : -1;
-        const bridgePhase = ((row * vDir - time * vSpeed + column * 2) % 12 + 12) % 12;
-        if (bridgePhase < 4.6) channel = 2;
-      }
-    }
-
-    // Diagonal clock-sync laser cleanly highlights intersections in accent rose.
-    if (onClockLaser) {
-      return channel > 0 ? 0 : 3;
-    }
-    return channel;
-  }
-
-  if (pattern === 'oscillator') {
-    // Precision 5-channel analog signal oscilloscope (saw, PWM square, FM carrier)
-    // in alternating teal & indigo, swept by a single restrained rose trigger beam.
-    // 精密五通道信号示波器：双主色锯齿/脉宽/调频波形 + 单束克制玫红垂直触发扫描线。
-    if (radius >= 0.968) {
-      return Math.floor(((angle - time * 0.8 + Math.PI) / TAU) * 48) % 2 === 0 ? 1 : 0;
-    }
-
-    const scanX = -0.96 + fract(time * 0.56) * 1.18;
-    const onScanBeam = Math.abs(x - scanX) < 0.02;
-
-    const lanes = [
-      { y0: -0.06, amp: 0.08, type: 0, color: 1 as DotChannel, speed: 3.2 },
-      { y0: 0.16, amp: 0.085, type: 1, color: 2 as DotChannel, speed: -4.0 },
-      { y0: 0.38, amp: 0.095, type: 2, color: 1 as DotChannel, speed: 4.8 },
-      { y0: 0.60, amp: 0.085, type: 0, color: 2 as DotChannel, speed: -3.6 },
-      { y0: 0.82, amp: 0.075, type: 1, color: 1 as DotChannel, speed: 4.2 },
-    ] as const;
-
-    for (let i = 0; i < lanes.length; i += 1) {
-      const lane = lanes[i];
-      const phase = x * (5.2 + i * 0.65) - time * lane.speed;
-      let wave = 0;
-      if (lane.type === 0) {
-        wave = fract(phase / TAU) * 2 - 1;
-      } else if (lane.type === 1) {
-        const duty = 0.35 + 0.28 * Math.sin(time * 2.2 + i);
-        wave = fract(phase / TAU) < duty ? 1 : -1;
-      } else {
-        wave = Math.sin(phase + Math.sin(phase * 2.4 + time * 3.8) * (1.15 + (kickHit ? 0.65 : 0)));
-      }
-
-      const wy = lane.y0 + wave * lane.amp;
-      if (Math.abs(y - wy) < 0.027) {
-        return onScanBeam ? 3 : lane.color;
-      }
-      if (Math.abs(y - lane.y0) < 0.015 && column % 4 === 0) {
-        return 2;
-      }
-    }
-
-    if (onScanBeam && row % 2 === 0) return 3;
-    return 0;
-  }
-
-  // 'orrery': orbital radar & beat-synced telemetry dial combining astrophysics with synth pulse.
-  // 轨道雷达与脉冲遥测仪：青/靛双色精密轨道、旋转双雷达臂与克制玫红脉冲核心及引力环。
+  // 'tensor': TPU / GPU Systolic Array Matrix Multiply (A × B -> C).
+  // Orthogonal teal weight streams and indigo activation streams march through a 4x4 MAC lattice,
+  // firing crisp rose multiply-accumulate sparks at every wave collision!
+  // 脉动阵列矩阵乘法核心：正交青色权重流与靛紫激活流步进穿行，碰撞乘加单元时点亮玫红计算火花。
   if (radius >= 0.968) {
-    return Math.floor(((angle - time * 0.65 + Math.PI) / TAU) * 48) % 2 === 0 ? 2 : 0;
+    return Math.floor(((angle + time * 0.7 + Math.PI) / TAU) * 48) % 2 === 0 ? 1 : 0;
   }
 
-  const dx = x - FOCUS_X;
-  const dy = y - FOCUS_Y;
-  const dist = Math.hypot(dx, dy);
-  const theta = Math.atan2(dy, dx);
+  const macStep = 4;
+  const localR = ((row % macStep) + macStep) % macStep;
+  const localC = ((column % macStep) + macStep) % macStep;
+  const cellR = Math.floor(row / macStep);
+  const cellC = Math.floor(column / macStep);
 
-  // Pulsing focal core + rotating inner telemetry collar.
-  const coreR = kickHit ? 0.104 : 0.084;
-  if (dist < coreR) return kickHit ? 3 : 1;
-  if (dist < coreR + 0.048) return 0;
-  if (dist < coreR + 0.076) {
-    return Math.floor(((theta + time * 2.1 + Math.PI) / TAU) * 16) % 2 === 0 ? 2 : 0;
-  }
+  // Diagonal systolic wavefronts of Matrix A (flowing right) and Matrix B (flowing down).
+  const clock = time * 4.6;
+  const waveA = fract((cellC - clock + cellR * 0.45) / 4.5);
+  const waveB = fract((cellR - clock * 0.85 + cellC * 0.45) / 4.5);
+  const activeA = waveA < 0.36;
+  const activeB = waveB < 0.36;
 
-  // Dual opposing rotating radar sweep arm.
-  const beamAngle = time * 1.55;
-  const beamDelta = Math.min(
-    Math.abs(wrapAngle(theta - beamAngle)),
-    Math.abs(wrapAngle(theta - (beamAngle + Math.PI))),
-  );
-  let channel: DotChannel = dist > 0.19 && dist < 0.91 && beamDelta < 0.068 ? 2 : 0;
+  // 2x2 MAC compute core inside each 4x4 systolic tile, separated by crisp data rails.
+  const inCore = localR >= 1 && localR <= 2 && localC >= 1 && localC <= 2;
 
-  const orbits = [
-    { r: 0.28, omega: 2.25, offset: 0.4, bodyR: 0.052, dashes: 22, color: 1 as DotChannel },
-    { r: 0.47, omega: -1.4, offset: 2.2, bodyR: 0.064, dashes: 32, color: 2 as DotChannel },
-    { r: 0.67, omega: 0.92, offset: -1.1, bodyR: 0.056, dashes: 44, color: 1 as DotChannel },
-    { r: 0.85, omega: -0.62, offset: 1.4, bodyR: 0.048, dashes: 54, color: 2 as DotChannel },
-  ] as const;
-
-  for (let i = 0; i < orbits.length; i += 1) {
-    const orbit = orbits[i];
-    const satAngle = orbit.offset + time * orbit.omega;
-    const sx = Math.cos(satAngle) * orbit.r;
-    const sy = Math.sin(satAngle) * orbit.r;
-    const satDist = Math.hypot(dx - sx, dy - sy);
-
-    if (satDist <= orbit.bodyR) return i === 1 ? 3 : 1;
-    if (satDist <= orbit.bodyR + 0.036) return 0;
-
-    const deltaAngle = wrapAngle(theta - satAngle) * Math.sign(orbit.omega);
-
-    // Double-arc gravitational lensing crescent opposite the primary satellite.
-    if (i === 1) {
-      const oppDelta = Math.abs(wrapAngle(theta - (satAngle + Math.PI)));
-      if (oppDelta < 0.76 && Math.abs(dist - orbit.r) < 0.032) channel = 1;
-      if (oppDelta < 0.5 && Math.abs(dist - (orbit.r + 0.08)) < 0.02) channel = 2;
+  if (inCore) {
+    if (activeA && activeB) {
+      // Multiply-accumulate dot-product collision: rose core diagonal + teal surround.
+      return localR === localC ? 3 : 1;
     }
-
-    if (Math.abs(dist - orbit.r) < 0.018) {
-      if (deltaAngle < 0 && deltaAngle > -0.82) channel = 1;
-      else if (fract(((theta + Math.PI) / TAU) * orbit.dashes) < 0.48) channel = orbit.color;
-    }
+    if (activeA) return 1;
+    if (activeB) return 2;
+    return localR === 1 && localC === 1 ? 2 : 0;
   }
 
-  // Periodic outward telemetry ping ring in restrained rose accent every ~2s.
-  const pingR = ((time * 0.52) % 1.2) * 0.95;
-  if (dist > 0.16 && Math.abs(dist - pingR) < 0.024) {
-    return channel > 0 ? 0 : 3;
-  }
-  return channel;
+  // Inter-MAC horizontal (Matrix A) and vertical (Matrix B) systolic bus rails.
+  if (localR === 1 && activeA) return 1;
+  if (localC === 1 && activeB) return 2;
+  return 0;
 }
 
 /**
@@ -615,7 +693,7 @@ export function HeroVisual() {
     let ripples: BinaryRipple[] = [];
 
     const draw = () => {
-      const elapsed = preference.matches ? 2.4 : clockRef.current;
+      const elapsed = preference.matches ? 2.6 : clockRef.current;
       if (ripples.length > 0) {
         ripples = ripples.filter((ripple) => elapsed - ripple.bornAt <= RIPPLE_LIFETIME);
       }
