@@ -1,6 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render } from '@testing-library/react';
-import { HeroVisual, illumination, PATTERNS, resolveDotState } from './HeroVisual.js';
+import {
+  HeroVisual,
+  illumination,
+  PATTERNS,
+  resolveDotChannel,
+  resolveDotState,
+  sampleDot,
+  SYNTH_PALETTE,
+} from './HeroVisual.js';
 
 describe('HeroVisual', () => {
   afterEach(() => {
@@ -19,22 +27,29 @@ describe('HeroVisual', () => {
     expect(root?.querySelector('a, button, input, [tabindex]')).toBeNull();
   });
 
-  it('computes strictly binary (0 or 1) illumination across all six patterns and transitions', () => {
+  it('computes strictly binary (0 or 1) illumination and discrete 2+1 channels across all six patterns', () => {
     const samplePoints: Array<[number, number]> = [
       [-0.7, 0.4],
       [-0.34, 0.34],
+      [-0.34, 0.43],
       [-0.1, 0.1],
       [0, 0],
       [0.15, 0.65],
       [0.4, -0.3],
     ];
 
+    expect(Object.keys(SYNTH_PALETTE)).toEqual(['1', '2', '3']);
+
     for (const pattern of PATTERNS) {
       const seen = new Set<number>();
       for (const time of [0.6, 2.4, 4.5]) {
         for (const [x, y] of samplePoints) {
-          const value = illumination(pattern, Math.hypot(x, y), Math.atan2(y, x), time, x, y);
-          expect(value === 0 || value === 1).toBe(true);
+          const radius = Math.hypot(x, y);
+          const angle = Math.atan2(y, x);
+          const channel = sampleDot(pattern, radius, angle, time, x, y);
+          const value = illumination(pattern, radius, angle, time, x, y);
+          expect([0, 1, 2, 3]).toContain(channel);
+          expect(value).toBe(channel > 0 ? 1 : 0);
           seen.add(value);
         }
       }
@@ -51,14 +66,18 @@ describe('HeroVisual', () => {
       dither: 5 / 17,
     };
     for (const elapsed of [0.25, 0.55, 2.4, 6.95, 13.55, 20.05]) {
+      const channel = resolveDotChannel(elapsed, testDot, [{ nx: -0.34, ny: 0.34, bornAt: elapsed - 0.1 }]);
       const state = resolveDotState(elapsed, testDot, [{ nx: -0.34, ny: 0.34, bornAt: elapsed - 0.1 }]);
-      expect(state === 0 || state === 1).toBe(true);
+      expect([0, 1, 2, 3]).toContain(channel);
+      expect(state).toBe(channel > 0 ? 1 : 0);
     }
   });
 
-  it('renders only full-brightness uniform dots on 2D canvas and cleans up listeners on unmount', () => {
+  it('renders only full-brightness uniform dots using the 2+1 palette and cleans up on unmount', () => {
     const alphaHistory: number[] = [];
+    const fillHistory: string[] = [];
     let currentAlpha = 1;
+    let currentFill = '';
     const ctx = {
       clearRect: vi.fn(),
       setTransform: vi.fn(),
@@ -66,8 +85,14 @@ describe('HeroVisual', () => {
       arc: vi.fn(),
       fill: vi.fn(() => {
         alphaHistory.push(currentAlpha);
+        fillHistory.push(currentFill);
       }),
-      fillStyle: '',
+      get fillStyle() {
+        return currentFill;
+      },
+      set fillStyle(value: string) {
+        currentFill = value;
+      },
       get globalAlpha() {
         return currentAlpha;
       },
@@ -120,7 +145,6 @@ describe('HeroVisual', () => {
     const { unmount } = render(<HeroVisual />);
     expect(ctx.setTransform).toHaveBeenCalled();
 
-    // Advance animation clock past initial frames and trigger a pointer binary ripple.
     rafCallbacks.at(-1)?.(100);
     rafCallbacks.at(-1)?.(200);
     rafCallbacks.at(-1)?.(300);
@@ -129,9 +153,10 @@ describe('HeroVisual', () => {
     rafCallbacks.at(-1)?.(500);
 
     expect(ctx.arc).toHaveBeenCalled();
-    // Every drawn dot must be strictly full-opacity (1) with one fixed radius (no grayscale/size gradient).
     expect(alphaHistory.length).toBeGreaterThan(0);
     expect(alphaHistory.every((alpha) => alpha === 1)).toBe(true);
+    const allowedColors = new Set(Object.values(SYNTH_PALETTE));
+    expect(fillHistory.every((color) => allowedColors.has(color))).toBe(true);
     const drawnRadii = new Set(ctx.arc.mock.calls.map((call) => call[2]));
     expect(drawnRadii.size).toBe(1);
 

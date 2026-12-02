@@ -1,8 +1,21 @@
 import { useEffect, useRef } from 'react';
 import './HeroVisual.css';
 
-export type Pattern = 'globe' | 'interference' | 'bloom' | 'circuit' | 'orrery' | 'colony';
-export const PATTERNS: Pattern[] = ['globe', 'interference', 'bloom', 'circuit', 'orrery', 'colony'];
+export type Pattern = 'horizon' | 'spectrum' | 'tunnel' | 'circuit' | 'oscillator' | 'orrery';
+export const PATTERNS: Pattern[] = ['horizon', 'spectrum', 'tunnel', 'circuit', 'oscillator', 'orrery'];
+
+/**
+ * Discrete 1-bit LED channels: 0 is completely off; 1..3 form a restrained
+ * two-primary + one-accent Tech-Synthwave palette (all strictly full brightness).
+ * 离散灯珠色道：0 为全灭；1/2 为双主色（品牌青、科技靛紫），3 为克制点缀副色（霓虹玫红），全程全亮无灰阶。
+ */
+export type DotChannel = 0 | 1 | 2 | 3;
+
+export const SYNTH_PALETTE: Readonly<Record<Exclude<DotChannel, 0>, string>> = {
+  1: '#14b8a6', // Primary 1: LiYuan electric teal
+  2: '#6366f1', // Primary 2: Tech-Synthwave indigo
+  3: '#f43f8e', // Accent (restrained): Synth rose for focal beams, peaks & pulses
+};
 
 const GRID_SIZE = 67;
 const GRID_STEP = 15;
@@ -10,21 +23,22 @@ const GRID_OFFSET = 7.5;
 const CENTER = 500;
 const DISC_RADIUS = 492;
 const DOT_RADIUS = 4.35;
-const TEAL = '#14b8a6';
 const CYCLE_SECONDS = 6.5;
-const TRANSITION_SECONDS = 1.15;
+const TRANSITION_SECONDS = 1.1;
 const INTRO_SECONDS = 0.85;
 const RIPPLE_LIFETIME = 1.05;
 const MAX_RIPPLES = 4;
+const BPM = 120;
+const BEATS_PER_SECOND = BPM / 60;
 const TAU = Math.PI * 2;
 
 // Visual focal center inside the top-right cropped hero viewport (x in [-1, 0.2], y in [-0.2, 1]).
-// 主页右上角可见视区的视觉中心点，确保核心动态落在首屏最佳构图区域。
+// 主页右上角可见视区的视觉中心点，确保核心构图与透视消失点落在首屏黄金区域。
 const FOCUS_X = -0.34;
 const FOCUS_Y = 0.34;
 
-// 4x4 Bayer ordered dither thresholds in (0, 1) for noise-free 1-bit transitions and shading.
-// 4x4 拜耳有序抖动阈值表，在纯 0/1 点阵上实现无噪点的阶调与清脆切换。
+// 4x4 Bayer ordered dither thresholds in (0, 1) for noise-free 1-bit transitions.
+// 4x4 拜耳有序抖动阈值表，用于纯 0/1 零灰阶的清脆切图波纹。
 const BAYER_4X4 = [
   [1, 9, 3, 11],
   [13, 5, 15, 7],
@@ -39,10 +53,7 @@ export interface BinaryRipple {
 }
 
 const clamp = (value: number) => Math.max(0, Math.min(1, value));
-const smooth = (value: number) => {
-  const t = clamp(value);
-  return t * t * (3 - 2 * t);
-};
+const fract = (value: number) => value - Math.floor(value);
 
 function bayerThreshold(row: number, column: number): number {
   const r = ((row % 4) + 4) % 4;
@@ -58,6 +69,11 @@ function toGridIndex(normalized: number): number {
   return Math.round((normalized * DISC_RADIUS + CENTER - GRID_OFFSET) / GRID_STEP);
 }
 
+function hash2d(a: number, b: number): number {
+  const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
+  return v - Math.floor(v);
+}
+
 // Keep the 15-unit orthogonal grid clipped to the circular aperture.
 const DOTS = Array.from({ length: GRID_SIZE * GRID_SIZE }, (_, index) => {
   const row = Math.floor(index / GRID_SIZE);
@@ -69,7 +85,6 @@ const DOTS = Array.from({ length: GRID_SIZE * GRID_SIZE }, (_, index) => {
   const radius = Math.hypot(nx, ny);
   const angle = Math.atan2(ny, nx);
   const focusDist = Math.hypot(nx - FOCUS_X, ny - FOCUS_Y);
-  // Diagonal sweep coordinate from top-right viewport corner toward lower-left arc.
   const sweep = clamp((0.36 - nx + ny) / 1.85);
   return {
     row,
@@ -87,171 +102,200 @@ const DOTS = Array.from({ length: GRID_SIZE * GRID_SIZE }, (_, index) => {
 }).filter((dot) => dot.radius <= 1);
 
 /**
- * Pure 1-bit binary dot illumination: strictly returns 0 (off) or 1 (full on).
- * 纯二值点阵亮度函数：严格返回 0（全灭）或 1（全亮），强调高对比动态与视觉张力。
+ * Evaluates a dot's discrete Tech-Synthwave LED channel:
+ * 0 = off, 1 = primary teal, 2 = primary indigo, 3 = restrained rose accent.
+ * 计算单点的科技合成器离散色道：0 全灭，1/2 双主色，3 仅作关键扫描线与峰值点缀。
  */
-export function illumination(
+export function sampleDot(
   pattern: Pattern,
   radius: number,
   angle: number,
   time: number,
   x: number,
   y: number,
-): 0 | 1 {
+): DotChannel {
   const row = toGridIndex(y);
   const column = toGridIndex(x);
-  const threshold = bayerThreshold(row, column);
+  const beatTotal = time * BEATS_PER_SECOND;
+  const beatPhase = fract(beatTotal);
+  const kickHit = beatPhase < 0.18;
 
-  if (pattern === 'globe') {
-    // Rapidly spinning 1-bit globe with a sweeping orbital radar scanline,
-    // Bayer-dithered day/night terminator, and an orbiting telemetry satellite ping.
-    // 高速自转 1-bit 星球：搭配纬向扫描光带、拜耳明暗交界与轨道卫星脉动。
-    const z = Math.sqrt(Math.max(0, 1 - radius * radius));
-    const tiltedX = x * 0.927 + y * 0.375;
-    const tiltedY = -x * 0.375 + y * 0.927;
-    const longitude = Math.atan2(tiltedX, z) + time * 0.92;
-    const latitude = Math.asin(Math.max(-1, Math.min(1, tiltedY)));
+  if (pattern === 'horizon') {
+    // Orbital telemetry horizon: sliced Synthwave sphere above a racing 3D coordinate grid.
+    // 轨道遥测地平线：上方为水平切片扫描球体，下方为高速推进的 3D 透视坐标网格。
+    const horizonY = 0.43;
 
-    // Dynamic orbiting light terminator sweeping noticeably across the visible hemisphere.
-    const sunShift = 0.24 * Math.sin(time * 0.85);
-    const incidence = x * (-0.78 + sunShift) + y * 0.42 + z * 0.26;
-    const daylight = smooth((incidence - 0.08) / 0.56);
-
-    // Crisp outer horizon ring with a fast-racing bright telemetry arc along the limb.
-    if (radius >= 0.966) {
-      const satDelta = Math.abs(wrapAngle(angle - (1.4 + time * 1.45)));
-      if (satDelta < 0.26) return 1;
-      if (daylight > 0.28) return 1;
-      return Math.floor(((angle + Math.PI) / TAU) * 48) % 3 === 0 ? 1 : 0;
+    if (radius >= 0.968) {
+      const tick = Math.floor(((angle - time * 0.42 + Math.PI) / TAU) * 48);
+      if (tick % 2 !== 0) return 0;
+      return y < horizonY ? 2 : 1;
     }
 
-    // Sweeping latitude radar scanline focused across the visible hemisphere.
-    const scanPhase = ((time * 0.58) % 1) * 1.8 - 0.65;
-    const onScanLine = Math.abs(tiltedY - scanPhase) < 0.034;
+    // Single crisp accent horizon laser beam anchoring the sky and perspective plane.
+    if (Math.abs(y - horizonY) < 0.02) {
+      return 3;
+    }
 
-    // Distinct sculpted continents separated by wide negative-space oceans (~35% land).
-    const continentField =
-      Math.sin(longitude * 2.8 + Math.sin(latitude * 3.1) * 1.15)
-      + 0.64 * Math.cos(longitude * 4.4 - latitude * 3.9)
-      + 0.34 * Math.sin(longitude * 6.8 + latitude * 4.2);
-    const isLand = continentField > 0.44;
+    if (y < horizonY) {
+      // Sliced telemetry orb centered above the horizon inside the visible quadrant.
+      const orbX = -0.34;
+      const orbY = 0.25;
+      const orbR = 0.36 + (kickHit ? 0.012 : 0);
+      const odx = x - orbX;
+      const ody = y - orbY;
+      const oDist = Math.hypot(odx, ody);
 
-    let lit: 0 | 1 = 0;
-    if (isLand) {
-      const landShade = smooth((incidence + 0.08) / 0.46);
-      lit = landShade >= threshold ? 1 : 0;
-    } else if (daylight > 0.16 && radius < 0.935) {
-      // Crisp moving longitude/latitude graticule lines across dark oceans.
-      const meridian = Math.abs(Math.sin(longitude * 3));
-      const parallel = Math.abs(Math.sin(latitude * 3));
-      if ((meridian < 0.055 || parallel < 0.055) && ((row + column) % 2 === 0)) {
-        lit = 1;
+      if (oDist <= orbR) {
+        // Progressive Outrun horizontal scanline cuts scrolling smoothly downward.
+        const depthInOrb = (ody + orbR) / (orbR * 2);
+        if (depthInOrb > 0.36) {
+          const slicePhase = fract(depthInOrb * 12.0 - time * 0.92);
+          const gapWidth = 0.14 + (depthInOrb - 0.36) * 0.68;
+          if (slicePhase < gapWidth) return 0;
+        }
+        // Subtle restrained rose highlight only on the thin upper crown rim or active scan slice.
+        if (oDist > orbR - 0.032 && depthInOrb < 0.55) return 3;
+        return depthInOrb < 0.52 ? 1 : 2;
       }
-    }
 
-    // XOR-invert dots right along the sweeping radar line for crisp kinetic contrast.
-    if (onScanLine && radius < 0.945) {
-      return lit === 1 ? 0 : 1;
-    }
-    return lit;
-  }
-
-  if (pattern === 'interference') {
-    // High-velocity colliding wave emitters with periodic XOR sonar shockwaves.
-    // 高速双源干涉波纹：快速旋转发射源叠加周期性反相声呐冲击环。
-    if (radius >= 0.968) {
-      const rimSpin = (((angle - time * 0.8 + Math.PI) / TAU) * 48) % 1;
-      return rimSpin < 0.5 ? 1 : 0;
-    }
-    const orbitAngle = time * 1.15;
-    const sep = 0.24 + 0.06 * Math.sin(time * 1.9);
-    const e1x = FOCUS_X + Math.cos(orbitAngle) * sep;
-    const e1y = FOCUS_Y + Math.sin(orbitAngle) * sep;
-    const e2x = FOCUS_X - Math.cos(orbitAngle) * sep;
-    const e2y = FOCUS_Y - Math.sin(orbitAngle) * sep;
-
-    const d1 = Math.hypot(x - e1x, y - e1y);
-    const d2 = Math.hypot(x - e2x, y - e2y);
-
-    // Pulsing solid emitter beacons with clean unlit moats.
-    const beaconR = 0.045 + 0.012 * Math.sin(time * 5.2);
-    if (d1 < beaconR || d2 < beaconR) return 1;
-    if (d1 < beaconR + 0.048 || d2 < beaconR + 0.048) return 0;
-
-    const wave1 = Math.sin(d1 * 19.5 - time * 5.6);
-    const wave2 = Math.sin(d2 * 19.5 - time * 5.6);
-    let lit: 0 | 1 = wave1 + wave2 > 0.44 ? 1 : 0;
-
-    // Periodic high-speed shockwave ring radiating from center and XOR-flipping the crests.
-    const centerDist = Math.hypot(x - FOCUS_X, y - FOCUS_Y);
-    const shockR = ((time * 0.72) % 1.35) * 0.95;
-    if (Math.abs(centerDist - shockR) < 0.036) {
-      lit = lit === 1 ? 0 : 1;
-    }
-    return lit;
-  }
-
-  if (pattern === 'bloom') {
-    // Kinetic mechanical lotus: brisk counter-rotating solid blades, deep rhythmic breathing,
-    // and outward energy rings that crisply invert petals as they pass.
-    // 强动感机械花瓣光圈：内外瓣高速反向旋转、大幅呼吸收缩并伴随周期性径向反相脉冲。
-    if (radius >= 0.968) {
-      const slot = (((angle + time * 0.55 + Math.PI) / TAU) * 24) % 1;
-      return slot < 0.36 ? 1 : 0;
-    }
-
-    const dx = x - FOCUS_X;
-    const dy = y - FOCUS_Y;
-    const dist = Math.hypot(dx, dy);
-    const theta = Math.atan2(dy, dx);
-
-    const pulse = 0.5 + 0.5 * Math.sin(time * 2.4);
-    const breathe = 0.78 + 0.24 * (pulse * pulse * (3 - 2 * pulse));
-    const spinA = time * 0.92;
-    const spinB = -time * 0.76 + Math.PI / 6;
-
-    let lit: 0 | 1 = 0;
-
-    // Rhythmic pulsing core + dark isolation moat.
-    if (dist <= 0.092 * breathe) {
-      lit = 1;
-    } else if (dist > 0.145 * breathe) {
-      const innerEdge = (0.3 + 0.12 * Math.cos((theta + spinA) * 6)) * breathe;
-      const innerSlit = Math.abs(Math.sin((theta + spinA) * 3 - Math.PI / 2));
-      if (dist <= innerEdge) {
-        lit = innerSlit > 0.16 ? 1 : 0;
-      } else if (dist > innerEdge + 0.055) {
-        const outerEdge = (0.58 + 0.15 * Math.cos((theta + spinB) * 6)) * breathe;
-        const outerInner = (0.43 + 0.09 * Math.cos((theta + spinB) * 6)) * breathe;
-        const outerSlit = Math.abs(Math.sin((theta + spinB) * 3 - Math.PI / 2));
-        if (dist >= outerInner && dist <= outerEdge && outerSlit > 0.13) {
-          lit = 1;
-        } else {
-          const haloRadius = (0.78 + 0.045 * Math.cos((theta + spinA) * 6)) * breathe;
-          if (Math.abs(dist - haloRadius) < 0.02) {
-            const dash = (((theta + spinA * 1.4 + Math.PI) / TAU) * 32) % 1;
-            lit = dash < 0.5 ? 1 : 0;
-          }
+      // Sparse precision star-field coordinates twinkling in deep space.
+      const cellX = Math.floor(column / 5);
+      const cellY = Math.floor(row / 5);
+      const seed = hash2d(cellX, cellY);
+      if (seed > 0.72 && oDist > orbR + 0.065) {
+        const sc = cellX * 5 + 2;
+        const sr = cellY * 5 + 2;
+        const twinkle = Math.sin(time * (2.4 + seed * 2.6) + seed * TAU);
+        if (column === sc && row === sr && twinkle > -0.2) {
+          return seed > 0.88 ? 2 : 1;
+        }
+        if (twinkle > 0.72 && Math.abs(column - sc) + Math.abs(row - sr) === 1) {
+          return 1;
         }
       }
+      return 0;
     }
 
-    // Outward energy pulse ring firing from the lotus core every ~1.7s.
-    const waveR = ((time * 0.62) % 1.15) * 0.92;
-    if (dist > 0.12 && Math.abs(dist - waveR) < 0.032) {
-      return lit === 1 ? 0 : 1;
+    // Lower half: high-speed 3D perspective coordinate grid racing toward the viewer.
+    const depth = Math.max(0.035, y - horizonY);
+    const zCoord = 0.24 / depth - time * 3.5;
+    const xCoord = ((x - FOCUS_X) / depth) * 0.46;
+    const onHorizLine = Math.abs(fract(zCoord) - 0.5) < 0.11;
+    const onPerspRail = Math.abs(fract(xCoord * 0.72) - 0.5) < 0.105;
+
+    if (onHorizLine && onPerspRail) {
+      // Accent intersections strictly on every 4th depth pulse for restrained telemetry rhythm.
+      return Math.floor(zCoord) % 4 === 0 ? 3 : 1;
     }
-    return lit;
+    if (onHorizLine) return Math.floor(zCoord) % 3 === 0 ? 2 : 1;
+    if (onPerspRail) return 2;
+    return 0;
+  }
+
+  if (pattern === 'spectrum') {
+    // Hardware FFT signal spectrum analyzer with floating peak-hold markers
+    // and an upper telemetry carrier oscilloscope line.
+    // 硬件信号频谱分析仪：双主色分段柱体 + 克制悬浮玫红峰值点 + 顶部载波示波线。
+    if (radius >= 0.968) {
+      return Math.floor(((angle + time * 0.65 + Math.PI) / TAU) * 48) % 2 === 0 ? 2 : 0;
+    }
+
+    // Upper carrier waveform floating cleanly above the FFT columns.
+    const oscCenterY = -0.02;
+    const saw = fract(x * 3.5 - time * 2.6) * 2 - 1;
+    const oscY = oscCenterY + 0.07 * saw * (0.72 + 0.28 * Math.sin(time * 4.4));
+    if (Math.abs(y - oscY) < 0.022) {
+      return kickHit ? 3 : 1;
+    }
+
+    // 2-dot wide vertical LED columns separated by 1-dot pitch-black channels.
+    const barSlot = ((column % 3) + 3) % 3;
+    if (barSlot === 2) return 0;
+
+    const band = Math.floor(column / 3);
+    const baseRow = 62;
+    const maxHeight = 33;
+    const barRowFromBase = baseRow - row;
+    if (barRowFromBase < 0 || barRowFromBase > maxHeight + 4) return 0;
+
+    // 120-BPM signal harmonics: deep bass envelope + sweeping mid-band carrier + crisp upper harmonics.
+    const distFromCenterBand = Math.abs(band - 11);
+    const bassWeight = Math.max(0, 1 - distFromCenterBand / 10);
+    const kickEnv = Math.pow(1 - beatPhase, 2.2) * bassWeight;
+    const sweepWave = 0.5 + 0.5 * Math.sin(band * 0.7 - time * 5.8);
+    const harmonic = 0.5 + 0.5 * Math.cos(band * 1.6 + time * 8.6);
+    const level = clamp(0.24 + kickEnv * 0.58 + sweepWave * 0.34 + harmonic * 0.14);
+    const barHeight = Math.round(level * maxHeight);
+
+    // Floating single-row peak-hold indicator in restrained rose accent.
+    const peakLevel = clamp(level + 0.12 + 0.08 * Math.sin(band * 1.1 - time * 2.2));
+    const peakRow = Math.min(maxHeight + 2, Math.max(barHeight + 2, Math.round(peakLevel * maxHeight)));
+    if (barRowFromBase === peakRow) return 3;
+
+    if (barRowFromBase <= barHeight) {
+      // Crisp 1-dot horizontal segment gap every 3 rows.
+      if (barRowFromBase % 3 === 2) return 0;
+      const ratio = barRowFromBase / maxHeight;
+      return ratio > 0.46 ? 2 : 1; // Teal lower spectrum -> Indigo upper spectrum
+    }
+    return 0;
+  }
+
+  if (pattern === 'tunnel') {
+    // Optical vector depth tunnel: octagonal wireframe frames rushing smoothly outward
+    // from a subtly swaying vanishing point, echoing retro vector graphics & photonics.
+    // 光学矢量曲速隧道：八边形透视线框对数加速冲刺 + 8 道径向光轴。
+    if (radius >= 0.968) {
+      return Math.floor(((angle - time * 0.95 + Math.PI) / TAU) * 48) % 2 === 0 ? 1 : 0;
+    }
+
+    const vx = FOCUS_X + 0.07 * Math.sin(time * 1.35);
+    const vy = FOCUS_Y + 0.06 * Math.cos(time * 1.1);
+    const dx = x - vx;
+    const dy = y - vy;
+
+    const roll = 0.24 * Math.sin(time * 0.85);
+    const cosR = Math.cos(roll);
+    const sinR = Math.sin(roll);
+    const rx = dx * cosR - dy * sinR;
+    const ry = dx * sinR + dy * cosR;
+
+    const octDist = Math.max(Math.max(Math.abs(rx), Math.abs(ry)), (Math.abs(rx) + Math.abs(ry)) * 0.7071);
+    if (octDist < 0.055) return 0;
+
+    // Logarithmic perspective frames accelerating exponentially toward the aperture edge.
+    const zDepth = Math.log(octDist) * 2.55 - time * 3.9;
+    const ringIndex = Math.floor(zDepth);
+    const onRing = fract(zDepth) < 0.18;
+
+    const theta = Math.atan2(ry, rx);
+    const sector = Math.abs(wrapAngle(theta * 4) / 4);
+    const onSpoke = octDist > 0.085 && (sector < 0.034 || Math.abs(sector - Math.PI / 4) < 0.034);
+
+    if (onRing) {
+      const slot = ((ringIndex % 4) + 4) % 4;
+      if (slot === 0) return 3; // Restrained rose pulse every 4th depth frame
+      return slot % 2 === 1 ? 1 : 2; // Alternating teal and indigo frames
+    }
+
+    if (onSpoke) {
+      const dash = fract(octDist * 7.2 - time * 4.2);
+      if (dash < 0.5) return 2;
+    }
+    return 0;
   }
 
   if (pattern === 'circuit') {
-    // High-speed 1-bit digital data torrent: dense bidirectional bus packets,
-    // expanding 2-stage diamond node explosions, vertical cross-sparks, and a diagonal clock sweep.
-    // 高速二值数据总线：双向高密度比特包、二阶扩散菱形触发节点与对角时钟扫频。
+    // High-speed mainframe data bus: bidirectional teal packets, indigo vertical interconnects
+    // & firing diamond logic nodes, sliced by a single rose diagonal clock-sync laser.
+    // 高速总线矩阵：双向青色比特包、靛紫跨接与菱形触发节点 + 单束玫红对角时钟激光。
     if (radius >= 0.968) {
-      const rimStep = Math.floor(((angle + time * 1.1 + Math.PI) / TAU) * 64);
-      return rimStep % 2 === 0 ? 1 : 0;
+      return Math.floor(((angle + time * 0.9 + Math.PI) / TAU) * 56) % 2 === 0 ? 2 : 0;
     }
+
+    // Crisp diagonal clock-sync laser sweeping across the entire circuit every ~1.9s.
+    const diagPos = ((time * 23) % 92) - 12;
+    const onClockLaser = Math.abs((column + row * 0.85) - diagPos) < 1.25;
 
     const laneSpacing = 5;
     const laneIndex = Math.round(row / laneSpacing);
@@ -265,12 +309,11 @@ export function illumination(
         : 0;
     const traceRow = laneCenter + jogOffset;
 
-    // Brisk, unmistakable LED bus velocity (16-24 grid cells per second).
-    const speed = 16.5 + (Math.abs(laneIndex) % 3) * 4.5;
+    const speed = 16.0 + (Math.abs(laneIndex) % 3) * 4.2;
     const direction = laneIndex % 2 === 0 ? 1 : -1;
     const phase = ((column * direction - time * speed + laneIndex * 5) % 13 + 13) % 13;
 
-    // Relay nodes spaced every 8 columns, firing a crisp expanding diamond wave on packet arrival.
+    // Relay nodes spaced every 8 columns, emitting expanding 2-stage diamonds on packet arrival.
     const nodeCol = Math.round(column / 8) * 8;
     const nodeJog = nodeCol > jogCol + 2
       ? 2 * jogDir
@@ -278,153 +321,264 @@ export function illumination(
         ? (nodeCol - jogCol) * jogDir
         : 0;
     const nodeRow = laneCenter + nodeJog;
-    const dr = Math.abs(row - nodeRow);
-    const dc = Math.abs(column - nodeCol);
-    const manhattan = dr + dc;
+    const manhattan = Math.abs(row - nodeRow) + Math.abs(column - nodeCol);
     const nodePhase = ((nodeCol * direction - time * speed + laneIndex * 5) % 13 + 13) % 13;
 
+    let channel: DotChannel = 0;
+
     if (nodePhase < 3.4 && manhattan <= 3) {
-      if (manhattan === 0 || manhattan === 2) return 1;
-      return 0;
-    }
-    if (nodePhase >= 3.4 && nodePhase < 6.0 && manhattan <= 4) {
-      if (manhattan === 0 || manhattan === 3) return 1;
-      if (manhattan <= 2) return 0;
-    }
-    if (manhattan === 0) return 1;
-
-    let lit: 0 | 1 = 0;
-
-    // Dense 6-dot solid bit packet + 2-dot trailing clock slug.
-    if (row === traceRow) {
-      if (phase < 6.2 || (phase >= 8.2 && phase < 10.2)) lit = 1;
-    } else if (Math.abs(laneIndex) % 2 === 1 && row === traceRow + 1 && phase >= 1.2 && phase < 5.0) {
-      lit = 1;
+      if (manhattan === 0) channel = 3;
+      else if (manhattan === 2) channel = 2;
+      else return 0;
+    } else if (nodePhase >= 3.4 && nodePhase < 5.8 && manhattan <= 4) {
+      if (manhattan === 0) channel = 1;
+      else if (manhattan === 3) channel = 2;
+      else if (manhattan <= 2) return 0;
+    } else if (manhattan === 0) {
+      channel = 1;
     }
 
-    // Fast vertical cross-channel bursts linking parallel lanes.
-    if (lit === 0 && column % 8 === 4) {
-      const vSpeed = 19 + (Math.abs(column) % 3) * 3.5;
-      const vDir = (column / 4) % 2 === 0 ? 1 : -1;
-      const bridgePhase = ((row * vDir - time * vSpeed + column * 2) % 12 + 12) % 12;
-      if (bridgePhase < 4.8) lit = 1;
+    if (channel === 0) {
+      if (row === traceRow) {
+        if (phase < 6.0) channel = 1;
+        else if (phase >= 8.2 && phase < 10.2) channel = 2;
+      } else if (Math.abs(laneIndex) % 2 === 1 && row === traceRow + 1 && phase >= 1.2 && phase < 4.8) {
+        channel = 1;
+      } else if (column % 8 === 4) {
+        const vSpeed = 18.5 + (Math.abs(column) % 3) * 3.5;
+        const vDir = (column / 4) % 2 === 0 ? 1 : -1;
+        const bridgePhase = ((row * vDir - time * vSpeed + column * 2) % 12 + 12) % 12;
+        if (bridgePhase < 4.6) channel = 2;
+      }
     }
 
-    // Crisp diagonal clock-sync pulse sweeping across the entire circuit every ~1.8s.
-    const diagPos = ((time * 24) % 92) - 12;
-    const diagDist = Math.abs((column + row * 0.85) - diagPos);
-    if (diagDist < 1.35) {
-      return lit === 1 ? 0 : 1;
+    // Diagonal clock-sync laser cleanly highlights intersections in accent rose.
+    if (onClockLaser) {
+      return channel > 0 ? 0 : 3;
     }
-    return lit;
+    return channel;
   }
 
-  if (pattern === 'orrery') {
-    // High-speed Keplerian orrery with dual rotating pulsar beams,
-    // racing satellites with bright comet wakes, and a double gravitational lens.
-    // 高速天体轨道与双脉冲星射线：高速公转卫星、彗尾弧与旋转扫频雷达臂。
+  if (pattern === 'oscillator') {
+    // Precision 5-channel analog signal oscilloscope (saw, PWM square, FM carrier)
+    // in alternating teal & indigo, swept by a single restrained rose trigger beam.
+    // 精密五通道信号示波器：双主色锯齿/脉宽/调频波形 + 单束克制玫红垂直触发扫描线。
     if (radius >= 0.968) {
-      const bezel = (((angle - time * 0.7 + Math.PI) / TAU) * 48) % 1;
-      return bezel < 0.5 ? 1 : 0;
+      return Math.floor(((angle - time * 0.8 + Math.PI) / TAU) * 48) % 2 === 0 ? 1 : 0;
     }
 
-    const dx = x - FOCUS_X;
-    const dy = y - FOCUS_Y;
-    const dist = Math.hypot(dx, dy);
-    const theta = Math.atan2(dy, dx);
+    const scanX = -0.96 + fract(time * 0.56) * 1.18;
+    const onScanBeam = Math.abs(x - scanX) < 0.02;
 
-    // Pulsing central pulsar core + spinning inner corona ring.
-    const coreR = 0.088 + 0.018 * Math.sin(time * 4.4);
-    if (dist < coreR) return 1;
-    if (dist < coreR + 0.048) return 0;
-    if (dist < coreR + 0.076) {
-      return Math.floor(((theta + time * 2.2 + Math.PI) / TAU) * 14) % 2 === 0 ? 1 : 0;
-    }
-
-    // Rapidly rotating dual opposing pulsar sweep beam across the orbital field.
-    const beamAngle = time * 1.65;
-    const beamDelta = Math.min(
-      Math.abs(wrapAngle(theta - beamAngle)),
-      Math.abs(wrapAngle(theta - (beamAngle + Math.PI))),
-    );
-    const inBeam = dist > 0.19 && dist < 0.91 && beamDelta < 0.075;
-
-    let lit: 0 | 1 = inBeam ? 1 : 0;
-
-    const orbits = [
-      { r: 0.28, omega: 2.35, offset: 0.4, bodyR: 0.054, dashes: 22 },
-      { r: 0.47, omega: -1.45, offset: 2.2, bodyR: 0.066, dashes: 32 },
-      { r: 0.67, omega: 0.96, offset: -1.1, bodyR: 0.058, dashes: 44 },
-      { r: 0.85, omega: -0.64, offset: 1.4, bodyR: 0.05, dashes: 54 },
+    const lanes = [
+      { y0: -0.06, amp: 0.08, type: 0, color: 1 as DotChannel, speed: 3.2 },
+      { y0: 0.16, amp: 0.085, type: 1, color: 2 as DotChannel, speed: -4.0 },
+      { y0: 0.38, amp: 0.095, type: 2, color: 1 as DotChannel, speed: 4.8 },
+      { y0: 0.60, amp: 0.085, type: 0, color: 2 as DotChannel, speed: -3.6 },
+      { y0: 0.82, amp: 0.075, type: 1, color: 1 as DotChannel, speed: 4.2 },
     ] as const;
 
-    for (let i = 0; i < orbits.length; i += 1) {
-      const orbit = orbits[i];
-      const satAngle = orbit.offset + time * orbit.omega;
-      const sx = Math.cos(satAngle) * orbit.r;
-      const sy = Math.sin(satAngle) * orbit.r;
-      const satDist = Math.hypot(dx - sx, dy - sy);
-
-      if (satDist <= orbit.bodyR) return 1;
-      if (satDist <= orbit.bodyR + 0.036) return 0;
-
-      const deltaAngle = wrapAngle(theta - satAngle) * Math.sign(orbit.omega);
-
-      // Sweeping double-arc gravitational lens opposite the primary body.
-      if (i === 1) {
-        const oppDelta = Math.abs(wrapAngle(theta - (satAngle + Math.PI)));
-        if (oppDelta < 0.78 && Math.abs(dist - orbit.r) < 0.032) lit = 1;
-        if (oppDelta < 0.52 && Math.abs(dist - (orbit.r + 0.082)) < 0.022) lit = 1;
+    for (let i = 0; i < lanes.length; i += 1) {
+      const lane = lanes[i];
+      const phase = x * (5.2 + i * 0.65) - time * lane.speed;
+      let wave = 0;
+      if (lane.type === 0) {
+        wave = fract(phase / TAU) * 2 - 1;
+      } else if (lane.type === 1) {
+        const duty = 0.35 + 0.28 * Math.sin(time * 2.2 + i);
+        wave = fract(phase / TAU) < duty ? 1 : -1;
+      } else {
+        wave = Math.sin(phase + Math.sin(phase * 2.4 + time * 3.8) * (1.15 + (kickHit ? 0.65 : 0)));
       }
 
-      if (Math.abs(dist - orbit.r) < 0.019) {
-        if (deltaAngle < 0 && deltaAngle > -0.88) lit = 1;
-        const dashPhase = (((theta + Math.PI) / TAU) * orbit.dashes) % 1;
-        if (dashPhase < 0.5) lit = 1;
+      const wy = lane.y0 + wave * lane.amp;
+      if (Math.abs(y - wy) < 0.027) {
+        return onScanBeam ? 3 : lane.color;
+      }
+      if (Math.abs(y - lane.y0) < 0.015 && column % 4 === 0) {
+        return 2;
       }
     }
 
-    // Crisp outward gravity-wave ping every ~2.1s.
-    const pingR = ((time * 0.56) % 1.2) * 0.95;
-    if (dist > 0.16 && Math.abs(dist - pingR) < 0.024) {
-      return lit === 1 ? 0 : 1;
-    }
-    return lit;
+    if (onScanBeam && row % 2 === 0) return 3;
+    return 0;
   }
 
-  // 'colony': hyper-alive morphing Turing coral driven by fast travelling bio-waves.
-  // 活体元胞脉动：高速径向生物波驱动图灵珊瑚带持续分裂、融合与跃动。
-  if (radius >= 0.968) return 1;
+  // 'orrery': orbital radar & beat-synced telemetry dial combining astrophysics with synth pulse.
+  // 轨道雷达与脉冲遥测仪：青/靛双色精密轨道、旋转双雷达臂与克制玫红脉冲核心及引力环。
+  if (radius >= 0.968) {
+    return Math.floor(((angle - time * 0.65 + Math.PI) / TAU) * 48) % 2 === 0 ? 2 : 0;
+  }
 
   const dx = x - FOCUS_X;
   const dy = y - FOCUS_Y;
   const dist = Math.hypot(dx, dy);
+  const theta = Math.atan2(dy, dx);
 
-  const warpX = x + 0.24 * Math.sin(y * 3.9 + time * 1.35) + 0.09 * Math.cos(x * 5.2 - time * 1.05);
-  const warpY = y + 0.24 * Math.cos(x * 3.9 - time * 1.25) + 0.09 * Math.sin(y * 5.2 + time * 1.15);
-  const k = 15.2;
-  const field =
-    Math.cos(k * warpX + time * 1.65)
-    + Math.cos(k * (0.5 * warpX + 0.8660254 * warpY) - time * 1.4)
-    + Math.cos(k * (-0.5 * warpX + 0.8660254 * warpY) + time * 1.2);
-
-  // Fast radial travelling wave modulates coral thickness so cells visibly split and merge.
-  const bioWave = Math.sin(dist * 6.8 - time * 3.9);
-  const ribbonWidth = 0.58 + 0.3 * bioWave;
-  let lit: 0 | 1 = Math.abs(field) < ribbonWidth ? 1 : 0;
-
-  // Bright travelling bio-spark crest racing outward from the focal center.
-  const crestR = ((time * 0.68) % 1.25) * 0.96;
-  if (Math.abs(dist - crestR) < 0.034) {
-    lit = lit === 1 ? 0 : 1;
+  // Pulsing focal core + rotating inner telemetry collar.
+  const coreR = kickHit ? 0.104 : 0.084;
+  if (dist < coreR) return kickHit ? 3 : 1;
+  if (dist < coreR + 0.048) return 0;
+  if (dist < coreR + 0.076) {
+    return Math.floor(((theta + time * 2.1 + Math.PI) / TAU) * 16) % 2 === 0 ? 2 : 0;
   }
-  return lit;
+
+  // Dual opposing rotating radar sweep arm.
+  const beamAngle = time * 1.55;
+  const beamDelta = Math.min(
+    Math.abs(wrapAngle(theta - beamAngle)),
+    Math.abs(wrapAngle(theta - (beamAngle + Math.PI))),
+  );
+  let channel: DotChannel = dist > 0.19 && dist < 0.91 && beamDelta < 0.068 ? 2 : 0;
+
+  const orbits = [
+    { r: 0.28, omega: 2.25, offset: 0.4, bodyR: 0.052, dashes: 22, color: 1 as DotChannel },
+    { r: 0.47, omega: -1.4, offset: 2.2, bodyR: 0.064, dashes: 32, color: 2 as DotChannel },
+    { r: 0.67, omega: 0.92, offset: -1.1, bodyR: 0.056, dashes: 44, color: 1 as DotChannel },
+    { r: 0.85, omega: -0.62, offset: 1.4, bodyR: 0.048, dashes: 54, color: 2 as DotChannel },
+  ] as const;
+
+  for (let i = 0; i < orbits.length; i += 1) {
+    const orbit = orbits[i];
+    const satAngle = orbit.offset + time * orbit.omega;
+    const sx = Math.cos(satAngle) * orbit.r;
+    const sy = Math.sin(satAngle) * orbit.r;
+    const satDist = Math.hypot(dx - sx, dy - sy);
+
+    if (satDist <= orbit.bodyR) return i === 1 ? 3 : 1;
+    if (satDist <= orbit.bodyR + 0.036) return 0;
+
+    const deltaAngle = wrapAngle(theta - satAngle) * Math.sign(orbit.omega);
+
+    // Double-arc gravitational lensing crescent opposite the primary satellite.
+    if (i === 1) {
+      const oppDelta = Math.abs(wrapAngle(theta - (satAngle + Math.PI)));
+      if (oppDelta < 0.76 && Math.abs(dist - orbit.r) < 0.032) channel = 1;
+      if (oppDelta < 0.5 && Math.abs(dist - (orbit.r + 0.08)) < 0.02) channel = 2;
+    }
+
+    if (Math.abs(dist - orbit.r) < 0.018) {
+      if (deltaAngle < 0 && deltaAngle > -0.82) channel = 1;
+      else if (fract(((theta + Math.PI) / TAU) * orbit.dashes) < 0.48) channel = orbit.color;
+    }
+  }
+
+  // Periodic outward telemetry ping ring in restrained rose accent every ~2s.
+  const pingR = ((time * 0.52) % 1.2) * 0.95;
+  if (dist > 0.16 && Math.abs(dist - pingR) < 0.024) {
+    return channel > 0 ? 0 : 3;
+  }
+  return channel;
 }
 
 /**
- * Resolves a dot's strict binary (0 | 1) state at any elapsed timestamp,
- * including kinetic shockwave/scanline transitions and interactive binary ripples.
- * 解析任意时刻单点的严格二值状态（0/1），包含冲击波/激光扫线/光圈切图与交互涟漪，全程零灰阶。
+ * Pure 1-bit binary dot illumination: strictly returns 0 (off) or 1 (full on).
+ * 纯二值点阵亮度函数：严格返回 0（全灭）或 1（全亮）。
+ */
+export function illumination(
+  pattern: Pattern,
+  radius: number,
+  angle: number,
+  time: number,
+  x: number,
+  y: number,
+): 0 | 1 {
+  return sampleDot(pattern, radius, angle, time, x, y) > 0 ? 1 : 0;
+}
+
+/**
+ * Resolves a dot's discrete LED channel (0 = off, 1..3 = full on) at any timestamp,
+ * including kinetic 1-bit shockwave/scanline transitions and interactive pointer XOR ripples.
+ * 解析任意时刻单点的离散灯珠通道，入场、切图与指针交互均保持严格全亮/全灭，零灰阶过渡。
+ */
+export function resolveDotChannel(
+  elapsed: number,
+  dot: {
+    radius: number;
+    angle: number;
+    nx: number;
+    ny: number;
+    focusDist: number;
+    sweep: number;
+    dither: number;
+  },
+  ripples: readonly BinaryRipple[] = [],
+): DotChannel {
+  const cycle = Math.floor(elapsed / CYCLE_SECONDS);
+  const time = elapsed % CYCLE_SECONDS;
+  const pattern = PATTERNS[cycle % PATTERNS.length];
+  const nextChannel = sampleDot(pattern, dot.radius, dot.angle, time, dot.nx, dot.ny);
+
+  let channel: DotChannel = nextChannel;
+
+  if (cycle === 0 && time < INTRO_SECONDS) {
+    // Outward sonar ignition with a single accent leading wave.
+    const progress = time / INTRO_SECONDS;
+    const front = progress * 1.48;
+    if (Math.abs(dot.focusDist - front) < 0.052) {
+      channel = 3;
+    } else if (dot.focusDist > front + 0.052) {
+      channel = 0;
+    } else {
+      const reveal = (front - dot.focusDist) / 0.24;
+      channel = reveal >= dot.dither ? nextChannel : 0;
+    }
+  } else if (cycle > 0 && time < TRANSITION_SECONDS) {
+    const previous = PATTERNS[(cycle + PATTERNS.length - 1) % PATTERNS.length];
+    const progress = time / TRANSITION_SECONDS;
+    const mode = cycle % 3;
+
+    if (mode === 1) {
+      // Mode 1: Expanding accent sonar shockwave rewriting the matrix.
+      const front = progress * 1.52;
+      const diff = dot.focusDist - front;
+      if (Math.abs(diff) < 0.046) {
+        channel = 3;
+      } else if (diff > 0.046 && diff < 0.092) {
+        channel = 0;
+      } else if (diff >= 0.092) {
+        channel = sampleDot(previous, dot.radius, dot.angle, CYCLE_SECONDS + time, dot.nx, dot.ny);
+      }
+    } else if (mode === 2) {
+      // Mode 2: High-speed diagonal laser scanline with ordered Bayer flip wake.
+      const front = progress * 1.38 - 0.14;
+      const diff = dot.sweep - front;
+      if (Math.abs(diff) < 0.036) {
+        channel = 3;
+      } else if (diff > 0.036) {
+        const wake = 1 - (diff - 0.036) / 0.16;
+        if (wake < dot.dither) {
+          channel = sampleDot(previous, dot.radius, dot.angle, CYCLE_SECONDS + time, dot.nx, dot.ny);
+        }
+      }
+    } else {
+      // Mode 3: Closing-and-reopening indigo mechanical iris wipe.
+      const front = (1 - progress) * 1.45;
+      const diff = dot.focusDist - front;
+      if (Math.abs(diff) < 0.046) {
+        channel = 2;
+      } else if (diff < -0.046) {
+        channel = sampleDot(previous, dot.radius, dot.angle, CYCLE_SECONDS + time, dot.nx, dot.ny);
+      }
+    }
+  }
+
+  // Apply interactive pointer-triggered 1-bit XOR shockwave ripples.
+  for (let i = 0; i < ripples.length; i += 1) {
+    const age = elapsed - ripples[i].bornAt;
+    if (age < 0 || age > RIPPLE_LIFETIME) continue;
+    const rippleRadius = age * 1.15;
+    const dist = Math.hypot(dot.nx - ripples[i].nx, dot.ny - ripples[i].ny);
+    if (Math.abs(dist - rippleRadius) < 0.04) {
+      channel = channel > 0 ? 0 : 3;
+    }
+  }
+
+  return channel;
+}
+
+/**
+ * Pure binary (0 | 1) projection of resolveDotChannel for state assertions.
  */
 export function resolveDotState(
   elapsed: number,
@@ -439,77 +593,7 @@ export function resolveDotState(
   },
   ripples: readonly BinaryRipple[] = [],
 ): 0 | 1 {
-  const cycle = Math.floor(elapsed / CYCLE_SECONDS);
-  const time = elapsed % CYCLE_SECONDS;
-  const pattern = PATTERNS[cycle % PATTERNS.length];
-  const nextState = illumination(pattern, dot.radius, dot.angle, time, dot.nx, dot.ny);
-
-  let state: 0 | 1 = nextState;
-
-  if (cycle === 0 && time < INTRO_SECONDS) {
-    // Explosive outward sonar ignition on initial load with a solid bright leading ring.
-    const progress = time / INTRO_SECONDS;
-    const front = progress * 1.48;
-    if (Math.abs(dot.focusDist - front) < 0.055) {
-      state = 1;
-    } else if (dot.focusDist > front + 0.055) {
-      state = 0;
-    } else {
-      const reveal = (front - dot.focusDist) / 0.24;
-      state = reveal >= dot.dither ? nextState : 0;
-    }
-  } else if (cycle > 0 && time < TRANSITION_SECONDS) {
-    const previous = PATTERNS[(cycle + PATTERNS.length - 1) % PATTERNS.length];
-    const progress = time / TRANSITION_SECONDS;
-    const mode = cycle % 3;
-
-    if (mode === 1) {
-      // Mode 1: Expanding sonar shockwave ring (solid bright wave + black cut) rewriting the matrix.
-      const front = progress * 1.52;
-      const diff = dot.focusDist - front;
-      if (Math.abs(diff) < 0.048) {
-        state = 1;
-      } else if (diff > 0.048 && diff < 0.095) {
-        state = 0;
-      } else if (diff >= 0.095) {
-        state = illumination(previous, dot.radius, dot.angle, CYCLE_SECONDS + time, dot.nx, dot.ny);
-      }
-    } else if (mode === 2) {
-      // Mode 2: High-speed diagonal laser scanline with ordered Bayer flip wake.
-      const front = progress * 1.38 - 0.14;
-      const diff = dot.sweep - front;
-      if (Math.abs(diff) < 0.038) {
-        state = 1;
-      } else if (diff > 0.038) {
-        const wake = 1 - (diff - 0.038) / 0.16;
-        if (wake < dot.dither) {
-          state = illumination(previous, dot.radius, dot.angle, CYCLE_SECONDS + time, dot.nx, dot.ny);
-        }
-      }
-    } else {
-      // Mode 3: Closing-and-reopening mechanical iris sweep.
-      const front = (1 - progress) * 1.45;
-      const diff = dot.focusDist - front;
-      if (Math.abs(diff) < 0.048) {
-        state = 1;
-      } else if (diff < -0.048) {
-        state = illumination(previous, dot.radius, dot.angle, CYCLE_SECONDS + time, dot.nx, dot.ny);
-      }
-    }
-  }
-
-  // Apply interactive pointer-triggered 1-bit XOR shockwave ripples.
-  for (let i = 0; i < ripples.length; i += 1) {
-    const age = elapsed - ripples[i].bornAt;
-    if (age < 0 || age > RIPPLE_LIFETIME) continue;
-    const rippleRadius = age * 1.12;
-    const dist = Math.hypot(dot.nx - ripples[i].nx, dot.ny - ripples[i].ny);
-    if (Math.abs(dist - rippleRadius) < 0.042) {
-      state = state === 1 ? 0 : 1;
-    }
-  }
-
-  return state;
+  return resolveDotChannel(elapsed, dot, ripples) > 0 ? 1 : 0;
 }
 
 export function HeroVisual() {
@@ -531,15 +615,21 @@ export function HeroVisual() {
     let ripples: BinaryRipple[] = [];
 
     const draw = () => {
-      const elapsed = preference.matches ? 3.2 : clockRef.current;
+      const elapsed = preference.matches ? 2.4 : clockRef.current;
       if (ripples.length > 0) {
         ripples = ripples.filter((ripple) => elapsed - ripple.bornAt <= RIPPLE_LIFETIME);
       }
       context.clearRect(0, 0, 1000, 1000);
-      context.fillStyle = TEAL;
       context.globalAlpha = 1;
+      let activeFill = '';
       for (const dot of DOTS) {
-        if (resolveDotState(elapsed, dot, ripples) === 0) continue;
+        const channel = resolveDotChannel(elapsed, dot, ripples);
+        if (channel === 0) continue;
+        const fill = SYNTH_PALETTE[channel];
+        if (fill !== activeFill) {
+          context.fillStyle = fill;
+          activeFill = fill;
+        }
         context.beginPath();
         context.arc(dot.x, dot.y, DOT_RADIUS, 0, TAU);
         context.fill();
