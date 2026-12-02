@@ -9,34 +9,50 @@ import './ProductShowcase.css';
 
 export interface ShowcaseProductItem {
   id: string;
+  indexCode: string;
   shortLabel: string;
   title: string;
   tagline: string;
   href: string;
   actionLabel: string;
   material: ProductCardMaterial;
+  accentHex: string;
 }
 
 export const SHOWCASE_PRODUCTS: readonly ShowcaseProductItem[] = [
   {
     id: 'ai-ratings',
+    indexCode: '01',
     shortLabel: '信用大盘',
     title: 'AI 订阅信用大盘',
     tagline: '信用评级与普查行情',
     href: '/ratings/',
     actionLabel: '查看详情 →',
     material: RATINGS_CARD_MATERIAL,
+    accentHex: '#89a8c6',
   },
   {
     id: 'papyrus-desktop',
+    indexCode: '02',
     shortLabel: 'Papyrus Desktop',
     title: 'Papyrus Desktop',
     tagline: '由简入深',
     href: '/products/papyrusdesktop/',
     actionLabel: '查看详情 →',
     material: PAPYRUS_CARD_MATERIAL,
+    accentHex: '#75998e',
   },
 ];
+
+// 41 calibrated ticks (0..40): major every 10, medium every 5, hairline in between.
+// 41 道精密刻度（0..40）：每 10 格主刻度、每 5 格中刻度、其余细刻度。
+const RULER_TICK_COUNT = 41;
+const RULER_TICKS = Array.from({ length: RULER_TICK_COUNT }, (_, idx) => {
+  const ratio = idx / (RULER_TICK_COUNT - 1);
+  const kind: 'major' | 'medium' | 'minor' =
+    idx % 10 === 0 ? 'major' : idx % 5 === 0 ? 'medium' : 'minor';
+  return { idx, ratio, kind };
+});
 
 export interface ShowcaseTransitionState {
   blend: number;
@@ -48,6 +64,7 @@ export interface ShowcaseTransitionState {
   secondOpacity: number;
   secondTranslateYPct: number;
   secondScale: number;
+  rulerReadout: string;
 }
 
 function clamp01(value: number): number {
@@ -68,6 +85,7 @@ export function computeShowcaseTransition(progress: number): ShowcaseTransitionS
   const blend = easeInOutCubic(raw);
   const secondOpacity = blend <= 0.002 ? 0 : clamp01(blend / 0.16);
   const firstOpacity = blend >= 0.998 ? 0 : 1 - blend * 0.86;
+  const gaugeValue = (1 + blend).toFixed(2);
 
   return {
     blend,
@@ -79,6 +97,7 @@ export function computeShowcaseTransition(progress: number): ShowcaseTransitionS
     secondOpacity: Number(secondOpacity.toFixed(4)),
     secondTranslateYPct: Number((108 * (1 - blend)).toFixed(2)),
     secondScale: Number((0.96 + 0.04 * blend).toFixed(4)),
+    rulerReadout: `0${gaugeValue}`,
   };
 }
 
@@ -86,7 +105,10 @@ export function ProductShowcase() {
   const trackRef = useRef<HTMLDivElement>(null);
   const firstSlotRef = useRef<HTMLDivElement>(null);
   const secondSlotRef = useRef<HTMLDivElement>(null);
-  const progressBarRef = useRef<HTMLSpanElement>(null);
+  const rulerFillRef = useRef<HTMLSpanElement>(null);
+  const rulerNeedleRef = useRef<HTMLDivElement>(null);
+  const rulerReadoutRef = useRef<HTMLSpanElement>(null);
+  const tickRefs = useRef<Array<HTMLSpanElement | null>>([]);
   const activeIndexRef = useRef<0 | 1>(0);
   const [activeIndex, setActiveIndex] = useState<0 | 1>(0);
 
@@ -108,9 +130,29 @@ export function ProductShowcase() {
       second.style.transform = `translate3d(0, ${state.secondTranslateYPct}%, 0) scale(${state.secondScale})`;
     }
 
-    const fill = progressBarRef.current;
+    const fill = rulerFillRef.current;
     if (fill) {
-      fill.style.transform = `scaleX(${state.blend})`;
+      fill.style.transform = `scaleY(${state.blend})`;
+    }
+
+    const needle = rulerNeedleRef.current;
+    if (needle) {
+      needle.style.top = `${(state.blend * 100).toFixed(2)}%`;
+    }
+
+    const readout = rulerReadoutRef.current;
+    if (readout) {
+      readout.textContent = state.rulerReadout;
+    }
+
+    // Subtle optical magnification on ruler ticks near the live vernier needle.
+    // 指针附近的直尺刻度轻微提亮并舒展，模拟精密游标卡尺的光学聚焦感。
+    for (let i = 0; i < RULER_TICKS.length; i += 1) {
+      const el = tickRefs.current[i];
+      if (!el) continue;
+      const dist = Math.abs(RULER_TICKS[i].ratio - state.blend);
+      const prox = clamp01(1 - dist / 0.14);
+      el.style.setProperty('--tick-prox', prox.toFixed(3));
     }
 
     if (activeIndexRef.current !== state.activeIndex) {
@@ -160,8 +202,6 @@ export function ProductShowcase() {
     if (track && rect && scrollSpan > 1 && typeof window.scrollTo === 'function') {
       const targetTop = window.scrollY + rect.top + scrollSpan * targetProgress;
       const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-      // Let native scroll drive applyProgress continuously; never pre-snap state before scroll moves.
-      // 由浏览器平滑滚动驱动过渡，避免提前硬切状态造成下一帧闪回。
       window.scrollTo({
         top: Math.max(0, targetTop),
         behavior: reduceMotion ? 'auto' : 'smooth',
@@ -177,64 +217,103 @@ export function ProductShowcase() {
   return (
     <div ref={trackRef} className="product-showcase" data-active-index={activeIndex}>
       <div className="product-showcase-sticky">
-        <div className="product-showcase-stage">
-          <div
-            ref={firstSlotRef}
-            className={`product-showcase-slot product-showcase-slot-base${activeIndex === 0 ? ' is-active' : ' is-inactive'}`}
-            onFocusCapture={() => {
-              if (activeIndexRef.current !== 0) jumpToIndex(0);
-            }}
-          >
-            <FeaturedProductCard
-              title={ratingsItem.title}
-              tagline={ratingsItem.tagline}
-              href={ratingsItem.href}
-              actionLabel={ratingsItem.actionLabel}
-              material={ratingsItem.material}
-            />
+        <div className="product-showcase-layout">
+          <div className="product-showcase-stage">
+            <div
+              ref={firstSlotRef}
+              className={`product-showcase-slot product-showcase-slot-base${activeIndex === 0 ? ' is-active' : ' is-inactive'}`}
+              onFocusCapture={() => {
+                if (activeIndexRef.current !== 0) jumpToIndex(0);
+              }}
+            >
+              <FeaturedProductCard
+                title={ratingsItem.title}
+                tagline={ratingsItem.tagline}
+                href={ratingsItem.href}
+                actionLabel={ratingsItem.actionLabel}
+                material={ratingsItem.material}
+              />
+            </div>
+
+            <div
+              ref={secondSlotRef}
+              className={`product-showcase-slot product-showcase-slot-overlay${activeIndex === 1 ? ' is-active' : ' is-inactive'}`}
+              onFocusCapture={() => {
+                if (activeIndexRef.current !== 1) jumpToIndex(1);
+              }}
+            >
+              <FeaturedProductCard
+                title={papyrusItem.title}
+                tagline={papyrusItem.tagline}
+                href={papyrusItem.href}
+                actionLabel={papyrusItem.actionLabel}
+                material={papyrusItem.material}
+              />
+            </div>
           </div>
 
-          <div
-            ref={secondSlotRef}
-            className={`product-showcase-slot product-showcase-slot-overlay${activeIndex === 1 ? ' is-active' : ' is-inactive'}`}
-            onFocusCapture={() => {
-              if (activeIndexRef.current !== 1) jumpToIndex(1);
-            }}
-          >
-            <FeaturedProductCard
-              title={papyrusItem.title}
-              tagline={papyrusItem.tagline}
-              href={papyrusItem.href}
-              actionLabel={papyrusItem.actionLabel}
-              material={papyrusItem.material}
-            />
-          </div>
-        </div>
+          {/* Right-side vertical precision ruler scale synced to scroll progress */}
+          <aside className="product-ruler" aria-label="产品切换刻度尺">
+            <div className="product-ruler-header" aria-hidden="true">
+              <span className="product-ruler-kicker">INDEX</span>
+              <span ref={rulerReadoutRef} className="product-ruler-readout">01.00</span>
+            </div>
 
-        <div className="product-showcase-rail" role="group" aria-label="切换展示产品">
-          <button
-            type="button"
-            className={`product-showcase-step${activeIndex === 0 ? ' is-active' : ''}`}
-            aria-pressed={activeIndex === 0}
-            onClick={() => jumpToIndex(0)}
-          >
-            <span className="product-showcase-dot" aria-hidden="true" />
-            <span>{ratingsItem.shortLabel}</span>
-          </button>
+            <div className="product-ruler-body">
+              <div className="product-ruler-scale" aria-hidden="true">
+                <span className="product-ruler-spine" />
+                <span ref={rulerFillRef} className="product-ruler-fill" />
 
-          <span className="product-showcase-track" aria-hidden="true">
-            <span ref={progressBarRef} className="product-showcase-track-fill" />
-          </span>
+                <div className="product-ruler-ticks">
+                  {RULER_TICKS.map((tick, i) => (
+                    <span
+                      key={tick.idx}
+                      ref={(node) => {
+                        tickRefs.current[i] = node;
+                      }}
+                      className={`product-ruler-tick is-${tick.kind}`}
+                    />
+                  ))}
+                </div>
 
-          <button
-            type="button"
-            className={`product-showcase-step${activeIndex === 1 ? ' is-active' : ''}`}
-            aria-pressed={activeIndex === 1}
-            onClick={() => jumpToIndex(1)}
-          >
-            <span className="product-showcase-dot" aria-hidden="true" />
-            <span>{papyrusItem.shortLabel}</span>
-          </button>
+                <div ref={rulerNeedleRef} className="product-ruler-needle">
+                  <span className="product-ruler-needle-tip" />
+                  <span className="product-ruler-needle-bar" />
+                </div>
+              </div>
+
+              <div className="product-ruler-stations" role="group" aria-label="切换展示产品">
+                {SHOWCASE_PRODUCTS.map((item, idx) => {
+                  const index = idx as 0 | 1;
+                  const isActive = activeIndex === index;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={`product-ruler-station${isActive ? ' is-active' : ''}`}
+                      aria-pressed={isActive}
+                      onClick={() => jumpToIndex(index)}
+                    >
+                      <span className="product-ruler-code" aria-hidden="true">
+                        <span
+                          className="product-ruler-swatch"
+                          style={{ background: item.accentHex }}
+                        />
+                        {item.indexCode}
+                      </span>
+                      <span className="product-ruler-label">{item.shortLabel}</span>
+                      <span className="product-ruler-sub" aria-hidden="true">{item.tagline}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="product-ruler-footer" aria-hidden="true">
+              <span>SCROLL TO REVEAL</span>
+              <span>01 — 02</span>
+            </div>
+          </aside>
         </div>
       </div>
     </div>

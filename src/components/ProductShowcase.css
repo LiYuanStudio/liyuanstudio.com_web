@@ -1,10 +1,11 @@
-/* Scroll-driven sticky deck reveal: AI Ratings card sits at center while Papyrus Desktop
- * physically slides up over it from below (constant z-index layering prevents midpoint flicker).
- * 吸顶层叠滚动显现：信用大盘先居中定格，继续下滑时 Papyrus Desktop 从下方大行程上滑盖入，恒定层级零闪现。 */
+/* Full-bleed asymmetric showcase: large 4:3 card anchored cleanly on the left,
+ * paired with a full-height vertical precision vernier ruler on the right.
+ * 宽幅非对称舞台：左侧大尺寸 4:3 产品卡 + 右侧等高精密直尺刻度，充分利用桌面宽屏空间。 */
 
 .product-showcase {
   position: relative;
-  width: 100%;
+  width: 100vw;
+  margin-left: calc(50% - 50vw);
   min-height: 235vh;
 }
 
@@ -13,18 +14,25 @@
   top: 0;
   height: 100vh;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 20px;
-  padding: 72px 0 24px;
+  padding: 76px clamp(24px, 3.6vw, 56px) 28px;
   overflow: hidden;
+}
+
+.product-showcase-layout {
+  display: grid;
+  width: min(1480px, 100%);
+  grid-template-columns: minmax(0, 1fr) clamp(220px, 21vw, 300px);
+  align-items: stretch;
+  justify-items: start;
+  gap: clamp(28px, 4.2vw, 68px);
 }
 
 .product-showcase-stage {
   position: relative;
   display: grid;
-  width: min(1040px, 100%, calc((100vh - 168px) * 4 / 3));
+  width: min(1080px, 100%, calc((100vh - 116px) * 4 / 3));
   place-items: center;
 }
 
@@ -32,7 +40,7 @@
   grid-area: 1 / 1;
   width: 100%;
   display: flex;
-  justify-content: center;
+  justify-content: flex-start;
   will-change: transform, opacity;
   backface-visibility: hidden;
 }
@@ -54,97 +62,253 @@
   pointer-events: none;
 }
 
-.product-showcase-rail {
-  position: relative;
-  z-index: 3;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-}
-
-.product-showcase-track {
-  position: relative;
-  display: block;
-  width: 44px;
-  height: 2px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.16);
-  overflow: hidden;
-}
-
-.product-showcase-track-fill {
-  display: block;
+/* ================= Right-Side Vertical Precision Ruler ================= */
+.product-ruler {
   width: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 12px 0;
+  text-align: left;
+  user-select: none;
+}
+
+.product-ruler-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding-bottom: 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.product-ruler-kicker {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  color: rgba(245, 245, 247, 0.44);
+}
+
+.product-ruler-readout {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+  color: #f5f5f7;
+}
+
+.product-ruler-body {
+  position: relative;
+  flex: 1;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 18px;
+  margin: 22px 0;
+  min-height: 0;
+}
+
+.product-ruler-scale {
+  position: relative;
   height: 100%;
-  background: #f5f5f7;
-  transform: scaleX(0);
-  transform-origin: left center;
+}
+
+.product-ruler-spine {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.14);
+}
+
+.product-ruler-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 1.5px;
+  background: linear-gradient(180deg, rgba(137, 168, 198, 0.9) 0%, rgba(117, 153, 142, 0.95) 100%);
+  transform: scaleY(0);
+  transform-origin: top center;
   will-change: transform;
 }
 
-.product-showcase-step {
-  display: inline-flex;
+.product-ruler-ticks {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding-left: 1px;
+}
+
+.product-ruler-tick {
+  --tick-prox: 0;
+  display: block;
+  height: 1px;
+  border-radius: 1px;
+  background: #f5f5f7;
+  opacity: calc(0.16 + var(--tick-prox) * 0.68);
+  transform-origin: left center;
+  transform: scaleX(calc(1 + var(--tick-prox) * 0.42));
+}
+
+.product-ruler-tick.is-minor {
+  width: 11px;
+}
+
+.product-ruler-tick.is-medium {
+  width: 19px;
+  opacity: calc(0.28 + var(--tick-prox) * 0.62);
+}
+
+.product-ruler-tick.is-major {
+  width: 29px;
+  opacity: calc(0.46 + var(--tick-prox) * 0.54);
+}
+
+.product-ruler-needle {
+  position: absolute;
+  top: 0%;
+  left: -4px;
+  right: 0;
+  display: flex;
   align-items: center;
-  gap: 7px;
-  height: 30px;
-  padding: 0 13px;
-  border: none;
-  border-radius: 999px;
+  transform: translateY(-50%);
+  will-change: top;
+}
+
+.product-ruler-needle-tip {
+  width: 7px;
+  height: 7px;
+  border-radius: 1.5px;
+  background: #f5f5f7;
+  transform: rotate(45deg);
+  box-shadow: 0 0 10px rgba(245, 245, 247, 0.65);
+  flex-shrink: 0;
+}
+
+.product-ruler-needle-bar {
+  display: block;
+  flex: 1;
+  height: 1.5px;
+  margin-left: 2px;
+  background: linear-gradient(90deg, #f5f5f7 0%, rgba(245, 245, 247, 0.25) 100%);
+}
+
+.product-ruler-stations {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: stretch;
+  padding: 2px 0;
+}
+
+.product-ruler-station {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 12px 14px;
+  border: 1px solid transparent;
+  border-radius: 14px;
   background: transparent;
-  color: #9e9ea8;
-  font-size: 12.5px;
-  font-weight: 500;
+  color: rgba(245, 245, 247, 0.62);
+  text-align: left;
   cursor: pointer;
   transition:
-    color 180ms ease,
-    background-color 180ms ease;
+    color 200ms ease,
+    background-color 200ms ease,
+    border-color 200ms ease;
 }
 
-.product-showcase-step:hover {
+.product-ruler-station:hover {
+  color: rgba(245, 245, 247, 0.84);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.product-ruler-station.is-active {
   color: #f5f5f7;
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.12);
 }
 
-.product-showcase-step.is-active {
-  background: rgba(255, 255, 255, 0.12);
-  color: #f5f5f7;
-}
-
-.product-showcase-step:focus-visible {
+.product-ruler-station:focus-visible {
   outline: 2px solid #8cc7ff;
   outline-offset: 2px;
 }
 
-.product-showcase-dot {
-  width: 6px;
-  height: 6px;
+.product-ruler-code {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.product-ruler-swatch {
+  width: 7px;
+  height: 7px;
   border-radius: 999px;
-  background: currentColor;
-  opacity: 0.45;
-  transition: opacity 180ms ease, transform 180ms ease;
+  opacity: 0.55;
+  transition: opacity 200ms ease, transform 200ms ease;
 }
 
-.product-showcase-step.is-active .product-showcase-dot {
+.product-ruler-station.is-active .product-ruler-swatch {
   opacity: 1;
-  transform: scale(1.15);
+  transform: scale(1.2);
 }
 
-/* Mobile & reduced-motion: stack both cards naturally in order (Ratings -> Papyrus) */
-@media (max-width: 760px), (prefers-reduced-motion: reduce) {
+.product-ruler-label {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+
+.product-ruler-sub {
+  font-size: 12px;
+  line-height: 1.4;
+  color: rgba(245, 245, 247, 0.44);
+}
+
+.product-ruler-station.is-active .product-ruler-sub {
+  color: rgba(245, 245, 247, 0.68);
+}
+
+.product-ruler-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: rgba(245, 245, 247, 0.42);
+}
+
+/* Tablet / mobile & reduced-motion: stack both cards cleanly without sticky lock */
+@media (max-width: 900px), (prefers-reduced-motion: reduce) {
   .product-showcase {
+    width: 100%;
+    margin-left: 0;
     min-height: auto;
   }
 
   .product-showcase-sticky {
     position: static;
     height: auto;
-    padding: 0;
+    padding: 40px 0 60px;
     overflow: visible;
+  }
+
+  .product-showcase-layout {
+    grid-template-columns: 1fr;
+    gap: 0;
   }
 
   .product-showcase-stage {
@@ -155,14 +319,14 @@
   }
 
   .product-showcase-slot {
+    justify-content: center;
     opacity: 1 !important;
     transform: none !important;
     filter: none !important;
-    visibility: visible !important;
     pointer-events: auto !important;
   }
 
-  .product-showcase-rail {
+  .product-ruler {
     display: none;
   }
 }

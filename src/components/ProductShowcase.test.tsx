@@ -33,6 +33,7 @@ describe('ProductShowcase', () => {
     expect(start.firstOpacity).toBe(1);
     expect(start.secondOpacity).toBe(0);
     expect(start.secondTranslateYPct).toBe(108);
+    expect(start.rulerReadout).toBe('01.00');
 
     const mid = computeShowcaseTransition(0.48);
     expect(mid.blend).toBeCloseTo(0.5, 2);
@@ -40,6 +41,7 @@ describe('ProductShowcase', () => {
     expect(mid.secondTranslateYPct).toBeCloseTo(54, 0);
     expect(mid.firstScale).toBeLessThan(0.96);
     expect(mid.firstBrightness).toBeLessThan(0.8);
+    expect(mid.rulerReadout).toBe('01.50');
 
     const end = computeShowcaseTransition(0.9);
     expect(end.activeIndex).toBe(1);
@@ -47,6 +49,7 @@ describe('ProductShowcase', () => {
     expect(end.secondOpacity).toBe(1);
     expect(end.secondTranslateYPct).toBe(0);
     expect(end.secondScale).toBe(1);
+    expect(end.rulerReadout).toBe('02.00');
   });
 
   it('allows switching active card via the step buttons', async () => {
