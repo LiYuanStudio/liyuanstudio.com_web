@@ -147,6 +147,7 @@ describe('Footer', () => {
   it('renders brand, links and copyright', () => {
     render(<Footer />);
     expect(screen.getByRole('link', { name: 'LiYuan Studio 首页' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: 'AI 订阅信用大盘' })).toHaveAttribute('href', '/ratings/');
     expect(screen.getByText('打造「有生机的科技」')).toBeInTheDocument();
     expect(screen.getByLabelText('GitHub')).toBeInTheDocument();
     expect(screen.getByText(/© \d{4} LiYuan Studio/)).toBeInTheDocument();

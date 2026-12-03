@@ -109,14 +109,13 @@ export function RatingsMockPage({ assetSlug }: RatingsMockPageProps) {
       <header className="ratings-nav">
         <div className="ratings-nav-inner">
           <a className="ratings-brand" href="/" aria-label="LiYuan Studio 首页">
-            <img src="/brand/liyuan-wordmark.svg" alt="LiYuan Studio" />
+            <img src="/brand/liyuan-wordmark.svg" alt="" />
           </a>
 
           <nav className="ratings-nav-links" aria-label="主导航">
-            <a href="/products/">产品</a>
+            <a href="/products/" aria-current="page">产品</a>
             <a href="/release/">动态</a>
             <a href="/blog/">博客</a>
-            <a href="/ratings/" aria-current="page">信用大盘</a>
           </nav>
 
           <div className="ratings-nav-controls">

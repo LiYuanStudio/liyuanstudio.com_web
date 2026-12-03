@@ -8,6 +8,11 @@ describe('ProductsPage', () => {
     const { container } = render(<ProductsPage />);
 
     expect(screen.getByRole('heading', { name: '产品' })).toBeInTheDocument();
+    const ratingsLink = screen.getByRole('link', { name: '进入大盘：AI 订阅信用大盘' });
+    expect(ratingsLink).toHaveAttribute('href', '/ratings/');
+    expect(ratingsLink).not.toHaveAttribute('target');
+    expect(ratingsLink).not.toHaveAttribute('rel');
+
     const desktopLink = screen.getByRole('link', { name: '查看详情：Papyrus Desktop' });
     expect(desktopLink).toHaveAttribute('href', '/products/papyrusdesktop/');
     expect(desktopLink).not.toHaveAttribute('target');
@@ -22,7 +27,7 @@ describe('ProductsPage', () => {
     expect(cliLink).toHaveAttribute('href', 'https://github.com/PapyrusOR/Papyrus_CLI');
     expect(cliLink).toHaveAttribute('target', '_blank');
     expect(cliLink).toHaveAttribute('rel', 'noopener noreferrer');
-    expect(container.querySelectorAll('.collage-card')).toHaveLength(3);
+    expect(container.querySelectorAll('.collage-card')).toHaveLength(4);
   });
 
   it('marks products as the current content hub section', () => {

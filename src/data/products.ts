@@ -1,3 +1,5 @@
+import type { HubTone } from '../components/ContentHub.js';
+
 export type ProductLinkKind = 'internal' | 'external';
 
 export interface ProductSummary {
@@ -7,10 +9,19 @@ export interface ProductSummary {
   href: string;
   linkKind: ProductLinkKind;
   actionLabel: string;
-  tone: 'blue' | 'green' | 'orange';
+  tone: HubTone;
 }
 
 export const PRODUCTS: ProductSummary[] = [
+  {
+    name: 'AI 订阅信用大盘',
+    eyebrow: '信用行情',
+    description: '基于用户普查与点阵 K 线的 AI 订阅信用评级终端，持续追踪主流订阅口碑与契约稳定性。',
+    href: '/ratings/',
+    linkKind: 'internal',
+    actionLabel: '进入大盘',
+    tone: 'ink',
+  },
   {
     name: 'Papyrus Desktop',
     eyebrow: '桌面应用',

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { RatingsMockPage, getRatingAssetPath } from './RatingsMockPage.js';
 import {
   applyBayesianShrinkage,
@@ -24,6 +24,21 @@ describe('RatingsMockPage composite and dedicated sub-board routes', () => {
       const link = screen.getByRole('link', { name: new RegExp(asset.ticker) });
       expect(link).toHaveAttribute('href', getRatingAssetPath(asset.id));
     }
+  });
+
+  it('keeps the exact 3 top-bar nav items unchanged and links the brand back to homepage', () => {
+    render(<RatingsMockPage />);
+
+    const header = screen.getByRole('banner');
+    expect(within(header).getByRole('link', { name: 'LiYuan Studio 首页' })).toHaveAttribute('href', '/');
+
+    const navigation = within(screen.getByRole('navigation', { name: '主导航' }));
+    const navLinks = navigation.getAllByRole('link');
+    expect(navLinks.map((link) => link.textContent)).toEqual(['产品', '动态', '博客']);
+    expect(navigation.getByRole('link', { name: '产品' })).toHaveAttribute('href', '/products/');
+    expect(navigation.getByRole('link', { name: '产品' })).toHaveAttribute('aria-current', 'page');
+    expect(navigation.getByRole('link', { name: '动态' })).toHaveAttribute('href', '/release/');
+    expect(navigation.getByRole('link', { name: '博客' })).toHaveAttribute('href', '/blog/');
   });
 
   it('registers /ratings/ and all 7 /ratings/<slug>/ static routes in getSitePages', () => {

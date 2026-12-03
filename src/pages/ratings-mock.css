@@ -50,22 +50,23 @@
 
 .ratings-nav-inner {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
   gap: 20px;
   width: min(1320px, calc(100% - 40px));
-  min-height: 64px;
+  min-height: 68px;
   margin: 0 auto;
 }
 
 .ratings-brand {
   display: inline-flex;
   align-items: center;
+  justify-self: start;
 }
 
 .ratings-brand img {
-  width: 130px;
-  height: 32px;
+  width: 140px;
+  height: 34px;
   object-fit: contain;
   filter: invert(1);
 }
@@ -73,34 +74,35 @@
 .ratings-nav-links {
   display: flex;
   justify-content: center;
-  gap: 8px;
+  gap: 10px;
 }
 
 .ratings-nav-links a {
   display: inline-flex;
   align-items: center;
-  min-height: 36px;
+  min-height: 38px;
   padding: 0 14px;
   border-radius: 999px;
   color: var(--ly-text-soft);
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 700;
   transition: color 160ms ease, background-color 160ms ease;
 }
 
 .ratings-nav-links a:hover {
   color: #ffffff;
-  background: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.12);
 }
 
 .ratings-nav-links a[aria-current='page'] {
-  color: #14b8a6;
-  background: rgba(20, 184, 166, 0.14);
+  color: var(--ly-accent);
+  background: var(--ly-accent-bg);
 }
 
 .ratings-nav-controls {
   display: flex;
   align-items: center;
+  justify-self: end;
   gap: 10px;
 }
 
@@ -964,6 +966,13 @@
 @media (max-width: 1120px) {
   .subboards-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 960px) {
+  .ratings-nav-inner {
+    grid-template-columns: auto 1fr auto;
+    gap: 12px;
   }
 }
 

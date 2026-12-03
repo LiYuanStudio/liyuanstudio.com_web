@@ -23,11 +23,18 @@ try {
   process.stderr.write(result.stderr);
 
   const home = await readFile(join(output, 'index.html'), 'utf8');
+  const ratings = await readFile(join(output, 'ratings/index.html'), 'utf8');
+  const ratingsSub = await readFile(join(output, 'ratings/google-ai/index.html'), 'utf8');
   const article = await readFile(join(output, 'demo-author/7/index.html'), 'utf8');
   const release = await readFile(join(output, 'release/static-preview/index.html'), 'utf8');
 
   assert.match(home, /打造「有生机的科技」/);
+  assert.match(home, /href="\/ratings\/"/);
   assert.doesNotMatch(home, /工作台|登录|注册|href="\/(login|register|profile|admin)\//);
+  assert.match(ratings, /AI 订阅信用大盘/);
+  assert.match(ratings, /<a class="ratings-brand" href="\/"/);
+  assert.match(ratings, /<nav class="ratings-nav-links" aria-label="主导航"><a href="\/products\/" aria-current="page">产品<\/a><a href="\/release\/">动态<\/a><a href="\/blog\/">博客<\/a><\/nav>/);
+  assert.match(ratingsSub, /href="\/ratings\/"/);
   assert.match(article, /这段正文必须出现在初始 HTML 中。/);
   assert.match(release, /数据库离线时仍然可以阅读。/);
   assert.ok(!article.includes('<script>alert('), 'Article content must never create executable scripts');

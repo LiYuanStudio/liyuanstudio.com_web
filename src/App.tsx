@@ -53,6 +53,7 @@ export function Footer() {
           <nav className="footer-nav" aria-label="页脚导航">
             <div className="footer-group">
               <h2>产品</h2>
+              <a href="/ratings/">AI 订阅信用大盘</a>
               <a href="/products/papyrusdesktop/">Papyrus Desktop</a>
               <a href="https://github.com/PapyrusOR/Papyrus" target="_blank" rel="noopener noreferrer">Papyrus</a>
               <a href="https://github.com/PapyrusOR/Papyrus_CLI" target="_blank" rel="noopener noreferrer">Papyrus CLI</a>

@@ -689,6 +689,7 @@ function PapyrusFooter() {
           <nav className="papyrus-footer-nav" aria-label="页脚导航">
             <div className="papyrus-footer-group">
               <h2>产品</h2>
+              <a href="/ratings/">AI 订阅信用大盘</a>
               <a href="/products/papyrusdesktop/">Papyrus Desktop</a>
               <a href="https://github.com/PapyrusOR/Papyrus" target="_blank" rel="noopener noreferrer">
                 Papyrus

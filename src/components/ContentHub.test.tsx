@@ -19,7 +19,16 @@ describe('CollageGrid', () => {
     const { container } = renderGrid(3);
 
     expect(container.querySelector('.collage-grid')).not.toHaveClass('collage-grid-five-up');
+    expect(container.querySelector('.collage-grid')).not.toHaveClass('collage-grid-four-up');
     expect(container.querySelectorAll('.collage-card')).toHaveLength(3);
+  });
+
+  it('enables the balanced 2x2 layout for four items', () => {
+    const { container } = renderGrid(4);
+
+    expect(container.querySelector('.collage-grid')).toHaveClass('collage-grid-four-up');
+    expect(container.querySelector('.collage-grid')).not.toHaveClass('collage-grid-five-up');
+    expect(container.querySelectorAll('.collage-card')).toHaveLength(4);
   });
 
   it('enables the compact desktop layout for five items', () => {

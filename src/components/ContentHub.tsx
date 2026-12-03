@@ -63,11 +63,17 @@ export function CollageGrid({
   children: ReactNode;
   busy?: boolean;
 }) {
-  const supportsFiveItemLayout = Children.count(children) >= 5;
+  const itemCount = Children.count(children);
+  const layoutClass =
+    itemCount >= 5
+      ? ' collage-grid-five-up'
+      : itemCount === 4
+        ? ' collage-grid-four-up'
+        : '';
 
   return (
     <div
-      className={`collage-grid${supportsFiveItemLayout ? ' collage-grid-five-up' : ''}`}
+      className={`collage-grid${layoutClass}`}
       aria-busy={busy}
     >
       {children}

@@ -26,6 +26,7 @@ export function SiteFooter() {
           <nav className="site-footer-nav" aria-label="页脚导航">
             <div className="site-footer-group">
               <p className="site-footer-heading">产品</p>
+              <a href="/ratings/">AI 订阅信用大盘</a>
               <a href="/products/papyrusdesktop/">Papyrus Desktop</a>
               <a href="https://github.com/PapyrusOR/Papyrus" target="_blank" rel="noopener noreferrer">Papyrus</a>
               <a href="https://github.com/PapyrusOR/Papyrus_CLI" target="_blank" rel="noopener noreferrer">Papyrus CLI</a>

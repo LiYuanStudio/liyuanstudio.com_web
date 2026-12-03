@@ -193,6 +193,18 @@
 }
 
 @media (min-width: 901px) {
+  .collage-grid-four-up .collage-card:nth-child(1),
+  .collage-grid-four-up .collage-card:nth-child(2) {
+    grid-column: span 6;
+    grid-row: span 4;
+  }
+
+  .collage-grid-four-up .collage-card:nth-child(3),
+  .collage-grid-four-up .collage-card:nth-child(4) {
+    grid-column: span 6;
+    grid-row: span 3;
+  }
+
   .collage-grid-five-up .collage-card:nth-child(n + 2):nth-child(-n + 5) {
     grid-column: span 3;
     grid-row: span 2;
