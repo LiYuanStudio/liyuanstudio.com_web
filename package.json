@@ -15,7 +15,7 @@
     "dev:web": "vite",
     "build": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json && vite build",
     "preview": "vite preview",
-    "test": "node --test workers-redirect/index.test.js && vitest run --config=vitest.config.ts && vitest run --config=server/vitest.config.ts && npm run test --workspace=deploy-console",
+    "test": "node --test workers-redirect/index.test.js workers-redirect/deploy.test.js && vitest run --config=vitest.config.ts && vitest run --config=server/vitest.config.ts && npm run test --workspace=deploy-console",
     "test:web": "vitest run --config=vitest.config.ts",
     "check:pqc": "node scripts/check-pqc.mjs",
     "test:api": "vitest run --config=server/vitest.config.ts",

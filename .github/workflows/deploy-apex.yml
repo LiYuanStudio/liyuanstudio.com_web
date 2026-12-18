@@ -1,0 +1,40 @@
+name: Deploy apex redirect Worker
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-apex-redirect
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Test redirects and check current TLS
+        run: |
+          node --test workers-redirect/*.test.js
+          node scripts/check-pqc.mjs
+      - name: Deploy only the apex script
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node scripts/deploy-apex.mjs
+      - name: Verify production after propagation
+        run: |
+          for attempt in {1..6}; do
+            if node scripts/check-pqc.mjs --require-apex-hsts; then exit 0; fi
+            sleep 10
+          done
+          exit 1
