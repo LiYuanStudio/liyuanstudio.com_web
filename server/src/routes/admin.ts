@@ -17,7 +17,7 @@ const USER_PROJECTION = {
   passwordResetTokenHash: 0,
   passwordResetExpiresAt: 0,
   twoFactorRecoveryCodeHashes: 0,
-};
+} as const;
 
 function validateRole(role: unknown): UserRole {
   if (!isUserRole(role)) {

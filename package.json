@@ -15,8 +15,9 @@
     "dev:web": "vite",
     "build": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json && vite build",
     "preview": "vite preview",
-    "test": "vitest run --config=vitest.config.ts && vitest run --config=server/vitest.config.ts && npm run test --workspace=deploy-console",
+    "test": "node --test workers-redirect/index.test.js && vitest run --config=vitest.config.ts && vitest run --config=server/vitest.config.ts && npm run test --workspace=deploy-console",
     "test:web": "vitest run --config=vitest.config.ts",
+    "check:pqc": "node scripts/check-pqc.mjs",
     "test:api": "vitest run --config=server/vitest.config.ts",
     "test:deploy-console": "npm run test --workspace=deploy-console",
     "coverage": "vitest run --coverage --config=vitest.config.ts && vitest run --coverage --config=server/vitest.config.ts",
@@ -52,17 +53,17 @@
     "@types/react": "^19.1.8",
     "@types/react-dom": "^19.1.6",
     "@vitejs/plugin-react": "^5.0.0",
-    "@vitest/coverage-v8": "^4.1.10",
+    "@vitest/coverage-v8": "4.1.12",
     "axe-core": "^4.12.1",
     "jsdom": "^26.1.0",
     "tsx": "^4.19.4",
     "typescript": "^5.8.3",
     "vite": "^7.3.6",
-    "vitest": "^4.1.10",
+    "vitest": "4.1.12",
     "wrangler": "^4.107.0"
   },
   "overrides": {
     "esbuild": "^0.28.1",
-    "undici": "7.29.0"
+    "undici": "7.30.1"
   }
 }
