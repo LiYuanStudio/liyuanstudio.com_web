@@ -279,7 +279,7 @@ async function getCurrentUser(c: Context<{ Variables: AuthVariables }>): Promise
 }
 
 function publicListQuery() {
-  return { status: 'published', visibility: 'public' };
+  return { status: 'published', visibility: 'public' } as const;
 }
 
 app.get('/', async (c) => {

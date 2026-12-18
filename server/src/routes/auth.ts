@@ -95,7 +95,7 @@ function logAuthEvent(
 }
 
 type UserForResponse = {
-  _id: { toString: () => string };
+  _id: import('mongoose').Types.ObjectId;
   email: string;
   displayName: string;
   username?: string;
