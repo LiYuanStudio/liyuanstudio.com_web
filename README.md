@@ -2,6 +2,14 @@
 
 LiYuan Studio 官网。
 
+### 主站 TLS 验收
+
+使用 Node.js 24（OpenSSL 3.5+）运行 `npm run check:pqc`，分别以客户端默认配置和仅允许 X25519MLKEM768 的配置访问根域和 www。检查证书、TLS 1.3、混合密钥交换、根域跳转和官网 HSTS。命令只读，不依赖独立 API 域名。
+
+根域 Worker 独立于 Pages 发布。上线前运行 `node --test workers-redirect/index.test.js`，上线后用 `npm run check:pqc -- --require-apex-hsts` 同时验收根域一年期 HSTS。根域策略仅覆盖自身，以免影响其他子域。
+
+[Cloudflare 边缘混合密钥交换](https://developers.cloudflare.com/ssl/post-quantum-cryptography/)保护支持该组的客户端连接。检查结果不代表所有浏览器、回源连接或证书签名均具备后量子保护。
+
 - **前端**：React + TypeScript + Vite，部署在 Cloudflare Pages
 - **后端 API**：Hono + Mongoose + TypeScript，部署在 Vercel
 - **数据库**：MongoDB Atlas
